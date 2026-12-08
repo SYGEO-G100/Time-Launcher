@@ -16,6 +16,63 @@ use crate::hud::{HudAtlas, HudBatch, Rect};
 use ab_glyph::{Font as _, FontRef, PxScale, ScaleFont as _};
 use std::{cell::RefCell, collections::HashMap, path::Path};
 
+/// Cropped and downscaled RGBA pixels for the embedded Time Launcher logo.
+pub fn time_launcher_logo() -> &'static (u32, u32, Vec<u8>) {
+    static LOGO: std::sync::OnceLock<(u32, u32, Vec<u8>)> = std::sync::OnceLock::new();
+    LOGO.get_or_init(|| {
+        let decoder = png::Decoder::new(std::io::Cursor::new(include_bytes!(
+            "../../../time.png"
+        )));
+        let mut reader = decoder.read_info().expect("embedded Time Launcher logo");
+        let mut decoded = vec![
+            0;
+            reader
+                .output_buffer_size()
+                .expect("embedded Time Launcher logo size")
+        ];
+        let frame = reader
+            .next_frame(&mut decoded)
+            .expect("decode embedded Time Launcher logo");
+        assert_eq!(frame.color_type, png::ColorType::Rgba);
+        assert_eq!(frame.bit_depth, png::BitDepth::Eight);
+        let (width, height) = (frame.width as usize, frame.height as usize);
+        let pixels = &decoded[..frame.buffer_size()];
+        let (mut left, mut top, mut right, mut bottom) = (width, height, 0, 0);
+        for y in 0..height {
+            for x in 0..width {
+                if pixels[(y * width + x) * 4 + 3] != 0 {
+                    left = left.min(x);
+                    top = top.min(y);
+                    right = right.max(x + 1);
+                    bottom = bottom.max(y + 1);
+                }
+            }
+        }
+        assert!(right > left && bottom > top, "Time Launcher logo is transparent");
+
+        let crop_width = right - left;
+        let crop_height = bottom - top;
+        let scale = 256.0 / crop_width.max(crop_height) as f32;
+        let output_width = (crop_width as f32 * scale).round().max(1.0) as u32;
+        let output_height = (crop_height as f32 * scale).round().max(1.0) as u32;
+        let mut output = vec![0; (output_width * output_height * 4) as usize];
+        for y in 0..output_height {
+            for x in 0..output_width {
+                let source_x = left
+                    + (((x as f32 + 0.5) * crop_width as f32 / output_width as f32) as usize)
+                        .min(crop_width - 1);
+                let source_y = top
+                    + (((y as f32 + 0.5) * crop_height as f32 / output_height as f32) as usize)
+                        .min(crop_height - 1);
+                let source = (source_y * width + source_x) * 4;
+                let target = ((y * output_width + x) * 4) as usize;
+                output[target..target + 4].copy_from_slice(&pixels[source..source + 4]);
+            }
+        }
+        (output_width, output_height, output)
+    })
+}
+
 /// A Horizon-only preference from `horizon.txt` beside `options.txt`
 /// (`key:value` lines), so vanilla's options file stays exactly as vanilla
 /// writes it.
@@ -1148,6 +1205,23 @@ impl<'a> Ui<'a> {
         dw: f32,
         dh: f32,
     ) -> bool {
+        self.image_tinted(key, w, h, rgba, x, y, dw, dh, u32::MAX)
+    }
+
+    /// Draw a cached RGBA project icon with an RGBA vertex tint.
+    #[allow(clippy::too_many_arguments)]
+    pub fn image_tinted(
+        &mut self,
+        key: &str,
+        w: u32,
+        h: u32,
+        rgba: &[u8],
+        x: f32,
+        y: f32,
+        dw: f32,
+        dh: f32,
+        tint: Color,
+    ) -> bool {
         let atlas = self.atlas;
         let Some(rect) = with_cache(atlas, |c| c.image(atlas, key, w, h, rgba)) else {
             return false;
@@ -1158,7 +1232,7 @@ impl<'a> Ui<'a> {
             self.px_x(x + dw),
             self.px_y(y + dh),
         );
-        self.emit_clipped_uv(x0, y0, x1, y1, rect.u0, rect.v0, rect.u1, rect.v1, u32::MAX);
+        self.emit_clipped_uv(x0, y0, x1, y1, rect.u0, rect.v0, rect.u1, rect.v1, tint);
         true
     }
 

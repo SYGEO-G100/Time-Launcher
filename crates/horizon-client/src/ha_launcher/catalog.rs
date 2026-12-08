@@ -314,16 +314,16 @@ impl Page {
         Self::Mods,
         Self::Packs,
         Self::Shaders,
-        Self::Installed,
         Self::Settings,
         Self::Skins,
+        Self::Installed,
     ];
     pub fn name(self) -> &'static str {
         match self {
             Self::Play => "Play",
             Self::Mods => "Mods",
             Self::Packs => "Resource Pack",
-            Self::Shaders => "Shaders",
+            Self::Shaders => "Shaderpacks",
             Self::Installed => "Installed",
             Self::Settings => "Settings",
             Self::Skins => "Skins",

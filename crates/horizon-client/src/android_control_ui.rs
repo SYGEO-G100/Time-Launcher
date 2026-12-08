@@ -2761,12 +2761,33 @@ impl TouchUi {
                     bh,
                     color::with_alpha(rgba(16, 18, 24, 180), bubble_alpha),
                 );
-                ui.icon(
-                    Icon::HorizonLogo,
-                    bx + bw * 0.25,
-                    by + bh * 0.1,
-                    bh * 0.8,
-                    color::with_alpha(text_c, bubble_alpha),
+                let (logo_width, logo_height, logo_pixels) =
+                    crate::android_control_theme::time_launcher_logo();
+                let logo_scale = (bw * 0.84 / *logo_width as f32)
+                    .min(bh * 0.76 / *logo_height as f32);
+                let logo_draw_width = *logo_width as f32 * logo_scale;
+                let logo_draw_height = *logo_height as f32 * logo_scale;
+                let logo_x = bx + (bw - logo_draw_width) * 0.5;
+                let logo_y = by + (bh - logo_draw_height) * 0.5;
+                let logo_pad = bh * 0.08;
+                ui.rounded(
+                    logo_x - logo_pad,
+                    logo_y - logo_pad,
+                    logo_draw_width + logo_pad * 2.0,
+                    logo_draw_height + logo_pad * 2.0,
+                    logo_pad * 0.75,
+                    color::with_alpha(rgba(246, 247, 255, 255), bubble_alpha),
+                );
+                ui.image_tinted(
+                    "time-launcher-logo",
+                    *logo_width,
+                    *logo_height,
+                    logo_pixels,
+                    logo_x,
+                    logo_y,
+                    logo_draw_width,
+                    logo_draw_height,
+                    color::with_alpha(u32::MAX, bubble_alpha),
                 );
             } else {
                 ui.rounded(

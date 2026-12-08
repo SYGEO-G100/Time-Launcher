@@ -16,6 +16,44 @@ thread_local! {
     static SLIDER_TRACK_TARGETS: std::cell::RefCell<Vec<([f32; 4], Action, f32, f32)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+struct ThemeRestore(horizon_client::ui_theme::ResolvedTheme);
+
+impl Drop for ThemeRestore {
+    fn drop(&mut self) {
+        horizon_client::ui_theme::set_active_theme(self.0);
+    }
+}
+
+fn time_launcher_theme() -> horizon_client::ui_theme::ResolvedTheme {
+    let mut theme = horizon_client::ui_theme::active_theme();
+    let background = color::hex(0x0734c7, 255);
+    let button = color::hex(0x3c68f5, 232);
+    let card = color::hex(0x8da7ff, 232);
+    let cyan = color::hex(0x00c8e8, 255);
+    let accent = color::hex(0xa17cff, 255);
+    theme.is_light = false;
+    theme.is_gradient = false;
+    theme.bg_solid = background;
+    theme.gradient_start = background;
+    theme.gradient_mid = background;
+    theme.gradient_end = background;
+    theme.sidebar_bg = background;
+    theme.header_bg = background;
+    theme.surface = card;
+    theme.surface_dim = card;
+    theme.surface_bright = button;
+    theme.surface_selected = button;
+    theme.border = cyan;
+    theme.border_strong = cyan;
+    theme.accent = accent;
+    theme.accent_soft = color::with_alpha(accent, 0.24);
+    theme.on_accent = color::hex(0x101b5d, 255);
+    theme.accent_text = theme.on_accent;
+    theme.text_primary = color::hex(0xffffff, 255);
+    theme.text_muted = color::hex(0xe4eaff, 255);
+    theme
+}
+
 /// Centralized dynamic theme accessors backed by `horizon_client::ui_theme::active_theme()`.
 #[inline]
 fn my3_bg() -> u32 {
@@ -1087,6 +1125,12 @@ impl Launcher {
             return Ok(());
         }
 
+        let home_concept = self.catalog.page == Page::Play;
+        let _theme_restore = home_concept.then(|| {
+            let previous = horizon_client::ui_theme::active_theme();
+            horizon_client::ui_theme::set_active_theme(time_launcher_theme());
+            ThemeRestore(previous)
+        });
         let mut b = HudBatch::new([r.config.width, r.config.height]);
         let mut ui = Ui::mobile(&gui.atlas, &mut b, (0.0, 0.0));
         // Keep ui.w and ui.h synchronized with Launcher::ui_density(). When the soft keyboard is
@@ -1102,7 +1146,21 @@ impl Launcher {
         ui.draw_theme_background(0.0, 0.0, w, h, &active_th);
 
         // ---- Top Header Bar (brand lockup ... account pill) ----
-        ui.horizon_logo(18.0, 12.0, 28.0);
+        let (logo_width, logo_height, logo_pixels) =
+            horizon_client::android_control_theme::time_launcher_logo();
+        let logo_draw_height = 28.0;
+        let logo_draw_width =
+            logo_draw_height * *logo_width as f32 / *logo_height as f32;
+        ui.image(
+            "time-launcher-logo",
+            *logo_width,
+            *logo_height,
+            logo_pixels,
+            18.0,
+            10.0,
+            logo_draw_width,
+            logo_draw_height,
+        );
         let account_name = self
             .login
             .profile
@@ -1113,6 +1171,11 @@ impl Launcher {
         let pill_x = (w - 18.0 - pill_w).max(190.0);
         let pill_y = 11.0;
         let pill_h = 36.0;
+        let header_surface = if home_concept {
+            color::hex(0x1238ae, 232)
+        } else {
+            my3_surface()
+        };
 
         let eq_btn_rect = [pill_x - 44.0, pill_y, 36.0, pill_h];
         ui.rounded(
@@ -1121,7 +1184,7 @@ impl Launcher {
             eq_btn_rect[2],
             eq_btn_rect[3],
             pill_h * 0.5,
-            my3_surface(),
+            header_surface,
         );
         ui.border(
             eq_btn_rect[0],
@@ -1140,21 +1203,22 @@ impl Launcher {
         );
         self.targets.push((eq_btn_rect, Action::OpenControlEditor));
 
-        let brand_w = (eq_btn_rect[0] - 66.0).max(70.0);
-        ui.text(Face::SemiBold, 16.0, 54.0, 10.0, my3_text(), "Horizon");
-        let version_line = format!("Android {}", crate::backend::VERSION);
-        let fitted_version = ui.fit_text(Face::Regular, 11.0, &version_line, brand_w);
+        let brand_x = 18.0 + logo_draw_width + 8.0;
+        let brand_w = (eq_btn_rect[0] - brand_x - 8.0).max(70.0);
+        let brand = ui.fit_text(Face::SemiBold, 16.0, "Time Launcher", brand_w);
+        ui.text(Face::SemiBold, 16.0, brand_x, 10.0, my3_text(), &brand);
+        let subtitle = ui.fit_text(Face::Regular, 11.0, "Test Release, Not Final", brand_w);
         ui.text(
             Face::Regular,
             11.0,
-            54.0,
+            brand_x,
             30.0,
             my3_muted(),
-            &fitted_version,
+            &subtitle,
         );
 
         // Top-right Account Selector Pill with circular avatar head, username, and chevron.
-        ui.rounded(pill_x, pill_y, pill_w, pill_h, pill_h * 0.5, my3_surface());
+        ui.rounded(pill_x, pill_y, pill_w, pill_h, pill_h * 0.5, header_surface);
         ui.border(pill_x, pill_y, pill_w, pill_h, pill_h * 0.5, my3_border());
         ui.avatar_head_2d(pill_x + 6.0, pill_y + 4.0, 28.0, &account_name);
         if self.login.signed_in {
@@ -1227,12 +1291,35 @@ impl Launcher {
             nav_h * 0.5,
             my3_nav_active(),
         );
+        if home_concept {
+            ui.stroke_rounded(
+                10.0,
+                self.anim.nav_pill_y,
+                sidebar_w - 20.0,
+                nav_h,
+                nav_h * 0.5,
+                2.0,
+                my3_border(),
+            );
+        }
 
         for (i, page) in Page::ALL.iter().enumerate() {
             let nx = 10.0;
             let ny = nav_start_y + i as f32 * nav_step;
             let nw = sidebar_w - 20.0;
             let selected = *page == self.catalog.page;
+            if home_concept && !selected {
+                ui.rounded(nx, ny, nw, nav_h, nav_h * 0.5, my3_surface_high());
+                ui.stroke_rounded(
+                    nx,
+                    ny,
+                    nw,
+                    nav_h,
+                    nav_h * 0.5,
+                    2.0,
+                    my3_border(),
+                );
+            }
             let fg = if selected { my3_text() } else { my3_muted() };
             ui.icon(
                 page_icon(*page),
@@ -1392,44 +1479,44 @@ impl Launcher {
                 ui.rounded(content_x, card_y, content_w, card_h, 20.0, my3_surface());
                 ui.border(content_x, card_y, content_w, card_h, 20.0, my3_border());
 
+                let card_text = color::hex(0x101a4d, 255);
+                let card_muted = color::hex(0x26366e, 255);
+                let welcome = ui.fit_text(
+                    Face::SemiBold,
+                    23.0,
+                    "Welcome to Time Launcher!",
+                    content_w - 44.0,
+                );
                 ui.text(
                     Face::SemiBold,
                     23.0,
                     content_x + 22.0,
                     card_y + 18.0,
-                    my3_text(),
-                    if installed {
-                        "Ready to play"
-                    } else if compact {
-                        "Your Java worlds"
-                    } else {
-                        "Your Java worlds, on Android"
-                    },
+                    card_text,
+                    &welcome,
+                );
+                let profile_line = ui.fit_text(
+                    Face::Regular,
+                    14.0,
+                    &format!(
+                        "Minecraft 26.3 • Profile {} • {}",
+                        self.catalog.config.profile + 1,
+                        self.catalog.config.renderer.label()
+                    ),
+                    content_w - 44.0,
                 );
                 ui.text(
                     Face::Regular,
                     14.0,
                     content_x + 22.0,
                     card_y + 52.0,
-                    my3_muted(),
-                    &format!(
-                        "Minecraft 26.3 • Profile {} • {}",
-                        self.catalog.config.profile + 1,
-                        self.catalog.config.renderer.label()
-                    ),
+                    card_muted,
+                    &profile_line,
                 );
 
-                ui.text(
-                    Face::SemiBold,
-                    15.0,
-                    content_x + 22.0,
-                    card_y + 84.0,
-                    my3_text(),
-                    "Horizon Android is becoming Starling",
-                );
-                let notice = "Some Horizon Android features are still being transferred and merged. Export your worlds through Android Files (SAF) before moving.";
-                let mut line_y = card_y + 108.0;
-                let font_size = 11.5;
+                let notice = "Please keep in mind: This project is very early in development and may be inconsistent in terms of updates and features. I am still young and have other stuff to focus on. This is just for fun.";
+                let mut line_y = card_y + 88.0;
+                let font_size = 15.0;
                 let mut line = String::new();
                 for word in notice.split_whitespace() {
                     let candidate = if line.is_empty() {
@@ -1445,10 +1532,10 @@ impl Launcher {
                             font_size,
                             content_x + 22.0,
                             line_y,
-                            my3_muted(),
+                            card_text,
                             &line,
                         );
-                        line_y += 15.0;
+                        line_y += 19.0;
                         line.clear();
                     }
                     if !line.is_empty() {
@@ -1462,11 +1549,11 @@ impl Launcher {
                         font_size,
                         content_x + 22.0,
                         line_y,
-                        my3_muted(),
+                        card_text,
                         &line,
                     );
                 }
-                let migration_y = line_y + 24.0;
+                let migration_y = (card_y + card_h - 46.0).max(line_y + 22.0);
                 let migration_w = (content_w - 52.0) * 0.5;
                 button(
                     &mut ui,
