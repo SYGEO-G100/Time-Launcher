@@ -1727,7 +1727,7 @@ impl TouchUi {
         (next_open, next_tab)
     }
 
-    /// Handles touch events for the draggable Floating Menu Button and the redesigned Horizon Control Hub.
+    /// Handles touch events for the draggable Floating Menu Button and the Control Hub.
     pub fn floating_menu_touch(
         &mut self,
         b: &mut HudBatch,
@@ -2279,7 +2279,7 @@ impl TouchUi {
             return Some(InGameMenuAction::Close);
         }
 
-        // 3. Main Horizon Control Hub Dialog
+        // 3. Main Control Hub dialog
         if phase == TouchPhase::Started {
             if !inside([dx, dy, dw, dh]) || inside([dx + dw - 76.0, dy + 10.0, 64.0, 30.0]) {
                 self.floating_menu = false;
@@ -2692,8 +2692,8 @@ impl TouchUi {
         Some(InGameMenuAction::Close)
     }
 
-    /// Draws the Floating Menu Button (MCPE stone-slate `H` button vs GoyControl `=` bubble) and
-    /// the redesigned Horizon Control Hub with smooth motion, generous spacing, scrollable content pane,
+    /// Draws the Floating Menu Button (MCPE Time Launcher logo vs GoyControl `=` bubble)
+    /// and the redesigned Control Hub with smooth motion, generous spacing, scrollable content pane,
     /// and authoritative Virtual Mouse & gameplay settings.
     pub fn draw_floating_menu(
         &self,
@@ -2860,24 +2860,21 @@ impl TouchUi {
         // Top Header Bar with Active Control System Mode Badge
         ui.rounded(dx + 14.0, dy + 9.0, 30.0, 30.0, 9.0, card_sel);
         ui.border(dx + 14.0, dy + 9.0, 30.0, 30.0, 9.0, accent);
-        ui.icon(
-            if settings.control_style == ControlStyle::Mcpe {
-                Icon::HorizonLogo
-            } else {
-                Icon::Settings
-            },
-            dx + 20.0,
-            dy + 15.0,
-            18.0,
-            accent_hi,
-        );
+        if settings.control_style == ControlStyle::Mcpe {
+            ui.time_launcher_logo(dx + 20.0, dy + 15.0, 18.0);
+        } else {
+            ui.icon(Icon::Settings, dx + 20.0, dy + 15.0, 18.0, accent_hi);
+        }
         ui.text(
             Face::SemiBold,
             13.5,
             dx + 52.0,
             dy + 8.0,
             text_c,
-            "Horizon Control Hub",
+            &crate::lang::get_or(
+                "starling.android.control_hub",
+                "Time Launcher Control Hub",
+            ),
         );
         ui.text(
             Face::Regular,
@@ -2911,12 +2908,12 @@ impl TouchUi {
         ui.centered_fit(Face::SemiBold, 11.0, done_r, text_c, "Done");
 
         // Left Sidebar Navigation Tabs (Recommended, Controls, Aiming, Buttons, Advanced)
-        let tabs: [(Icon, &str); 5] = [
-            (Icon::HorizonLogo, "Recommended"),
-            (Icon::Gamepad, "Controls"),
-            (Icon::Crosshair, "Aiming"),
-            (Icon::MicrosoftGrid, "Buttons"),
-            (Icon::Flask, "Advanced"),
+        let tabs: [(Option<Icon>, &str); 5] = [
+            (None, "Recommended"),
+            (Some(Icon::Gamepad), "Controls"),
+            (Some(Icon::Crosshair), "Aiming"),
+            (Some(Icon::MicrosoftGrid), "Buttons"),
+            (Some(Icon::Flask), "Advanced"),
         ];
         let tab_start_y = dy + 54.0;
         for (ti, (ic, lbl)) in tabs.into_iter().enumerate() {
@@ -2928,7 +2925,11 @@ impl TouchUi {
                 ui.rounded(tr[0] - 4.0, tr[1] + 7.0, 3.0, 20.0, 1.5, accent_hi);
             }
             let fg = if active { text_c } else { muted_c };
-            ui.icon(ic, tr[0] + 9.0, tr[1] + 9.0, 15.0, fg);
+            if let Some(icon) = ic {
+                ui.icon(icon, tr[0] + 9.0, tr[1] + 9.0, 15.0, fg);
+            } else {
+                ui.time_launcher_logo(tr[0] + 7.0, tr[1] + 7.0, 18.0);
+            }
             ui.text(
                 if active { Face::SemiBold } else { Face::Medium },
                 10.6,
@@ -4799,17 +4800,17 @@ pub fn draw_hud_editor(
         20.0,
         if ed.menu_open { accent } else { accent_soft },
     );
-    ui.icon(
-        if tc.settings.control_style == ControlStyle::Mcpe {
-            Icon::HorizonLogo
-        } else {
-            Icon::MenuEquals
-        },
-        pod_x + 13.0,
-        pod_y + 13.0,
-        22.0,
-        if ed.menu_open { accent_fg } else { accent },
-    );
+    if tc.settings.control_style == ControlStyle::Mcpe {
+        ui.time_launcher_logo(pod_x + 13.0, pod_y + 13.0, 22.0);
+    } else {
+        ui.icon(
+            Icon::MenuEquals,
+            pod_x + 13.0,
+            pod_y + 13.0,
+            22.0,
+            if ed.menu_open { accent_fg } else { accent },
+        );
+    }
 
     if ed.pod_expanded {
         let items: [(Option<Icon>, &str, f32, bool, bool); 5] = [
@@ -6468,17 +6469,11 @@ pub fn draw_hud_editor(
         ui.rounded(dx, dy, dw, dh, 18.0, bg_card);
         ui.border(dx, dy, dw, dh, 18.0, border_c);
         ui.rounded(dx + 12.0, dy + 10.0, 26.0, 26.0, 8.0, accent_soft);
-        ui.icon(
-            if tc.settings.control_style == ControlStyle::Mcpe {
-                Icon::HorizonLogo
-            } else {
-                Icon::MenuEquals
-            },
-            dx + 16.0,
-            dy + 14.0,
-            18.0,
-            accent,
-        );
+        if tc.settings.control_style == ControlStyle::Mcpe {
+            ui.time_launcher_logo(dx + 16.0, dy + 14.0, 18.0);
+        } else {
+            ui.icon(Icon::MenuEquals, dx + 16.0, dy + 14.0, 18.0, accent);
+        }
         ui.text(
             Face::SemiBold,
             13.0,

@@ -160,6 +160,7 @@ impl Config {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         let mut config: Self = serde_json::from_value(value.clone()).unwrap_or_default();
+        Self::migrate_legacy_default_theme(&mut config, &value);
         if cfg!(target_pointer_width = "32") && value.get("renderer").is_none() {
             config.renderer = RendererMode::VulkanCompatibility;
         }
@@ -202,6 +203,24 @@ impl Config {
         } else {
             home.join("profiles")
                 .join(format!("profile-{}", self.profile))
+        }
+    }
+
+    fn migrate_legacy_default_theme(config: &mut Config, saved: &serde_json::Value) {
+        let Some(saved_theme) = saved.get("theme").and_then(|theme| {
+            serde_json::from_value::<horizon_client::ui_theme::LauncherThemeConfig>(
+                theme.clone(),
+            )
+            .ok()
+        }) else {
+            return;
+        };
+        let mut previous_default = horizon_client::ui_theme::LauncherThemeConfig::default();
+        previous_default.apply_preset(horizon_client::ui_theme::ThemePreset::ObsidianViolet);
+        if saved_theme == previous_default {
+            config
+                .theme
+                .apply_preset(horizon_client::ui_theme::ThemePreset::CyberCyan);
         }
     }
     pub fn game_home(&self, home: &Path) -> PathBuf {
@@ -2211,4 +2230,35 @@ fn clean_markdown_body(raw: &str) -> String {
         }
     }
     out.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_default_theme_migrates_without_overwriting_customization() {
+        let mut old_default = horizon_client::ui_theme::LauncherThemeConfig::default();
+        old_default.apply_preset(horizon_client::ui_theme::ThemePreset::ObsidianViolet);
+        let saved_default = serde_json::json!({
+            "theme": serde_json::to_value(old_default).unwrap(),
+        });
+
+        let mut config: Config = serde_json::from_value(saved_default.clone()).unwrap();
+        Config::migrate_legacy_default_theme(&mut config, &saved_default);
+        assert_eq!(
+            config.theme.preset,
+            horizon_client::ui_theme::ThemePreset::CyberCyan
+        );
+
+        let mut saved_custom = saved_default;
+        saved_custom["theme"]["custom_accent_hex"] = serde_json::json!("#123456");
+        let mut config: Config = serde_json::from_value(saved_custom.clone()).unwrap();
+        Config::migrate_legacy_default_theme(&mut config, &saved_custom);
+        assert_eq!(
+            config.theme.preset,
+            horizon_client::ui_theme::ThemePreset::ObsidianViolet
+        );
+        assert_eq!(config.theme.custom_accent_hex, "#123456");
+    }
 }

@@ -30,7 +30,7 @@ fn time_launcher_theme() -> horizon_client::ui_theme::ResolvedTheme {
     let button = color::hex(0x3c68f5, 232);
     let card = color::hex(0x8da7ff, 232);
     let cyan = color::hex(0x00c8e8, 255);
-    let accent = color::hex(0xa17cff, 255);
+    let accent = cyan;
     theme.is_light = false;
     theme.is_gradient = false;
     theme.bg_solid = background;
@@ -4723,7 +4723,7 @@ impl Launcher {
                         40.0,
                         "BG HEX",
                         &theme_cfg.custom_bg_hex,
-                        "#13111C",
+                        "#0C131F",
                         self.catalog.editing == Some("theme_bg"),
                     );
                     if let Some(c) = ui.clip_rect(bg_hex_r) {
@@ -6616,7 +6616,11 @@ impl Launcher {
                 horizon_client::ui_theme::set_active_theme(self.catalog.config.theme.resolve());
                 self.anim.trigger_theme_pulse();
                 self.catalog.config.save(&self.home)?;
-                self.catalog.status = "Theme reset to Horizon default (Obsidian Violet).".into();
+                self.catalog.status =
+                    horizon_client::lang::get_or(
+                        "starling.android.theme_reset",
+                        "Theme reset to Time Launcher default (Cyber Cyan).",
+                    );
             }
             Some(Action::SkipIntro) => {
                 self.anim.intro_done = true;

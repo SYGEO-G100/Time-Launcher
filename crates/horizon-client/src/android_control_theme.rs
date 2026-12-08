@@ -160,7 +160,6 @@ pub fn set_ui_scale_percent(percent: u32) {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
-    HorizonLogo,
     ChevronDown,
     Play,
     Mods,
@@ -293,12 +292,6 @@ fn seg_dist(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
 
 fn icon_hit(icon: Icon, u: f32, v: f32) -> bool {
     match icon {
-        Icon::HorizonLogo => {
-            let left_bar = seg_dist(u, v, 0.22, 0.16, 0.22, 0.84) <= 0.095;
-            let right_bar = seg_dist(u, v, 0.78, 0.16, 0.78, 0.84) <= 0.095;
-            let bridge = seg_dist(u, v, 0.22, 0.56, 0.78, 0.42) <= 0.088;
-            left_bar || right_bar || bridge
-        }
         Icon::ChevronDown => {
             seg_dist(u, v, 0.24, 0.38, 0.50, 0.64) <= 0.075
                 || seg_dist(u, v, 0.50, 0.64, 0.76, 0.38) <= 0.075
@@ -1125,13 +1118,24 @@ impl<'a> Ui<'a> {
         }
     }
 
-    /// Draw the stylized two-tone Horizon `H` mark at `(x, y)` in `size x size` dp.
-    pub fn horizon_logo(&mut self, x: f32, y: f32, size: f32) {
-        let theme = active_theme();
-        let primary = theme.accent;
-        let shadow = color::with_alpha(theme.surface_selected, 0.92);
-        self.icon(Icon::HorizonLogo, x, y + 0.5, size, shadow);
-        self.icon(Icon::HorizonLogo, x, y, size, primary);
+    /// Draw the embedded Time Launcher logo centered in a square of `size` dp.
+    pub fn time_launcher_logo(&mut self, x: f32, y: f32, size: f32) {
+        let (width, height, pixels) = time_launcher_logo();
+        let (draw_w, draw_h) = if width >= height {
+            (size, size * *height as f32 / *width as f32)
+        } else {
+            (size * *width as f32 / *height as f32, size)
+        };
+        self.image(
+            "time-launcher-logo",
+            *width,
+            *height,
+            pixels,
+            x + (size - draw_w) * 0.5,
+            y + (size - draw_h) * 0.5,
+            draw_w,
+            draw_h,
+        );
     }
 
     pub fn m3_switch(&mut self, x: f32, y: f32, on: bool) {
@@ -1801,12 +1805,10 @@ impl<'a> Ui<'a> {
         }
     }
 
-    // ---- the launcher's components & animated Horizon intro ----
+    // ---- the launcher's components & animated intro ----
 
-    /// Draws the procedural crisp vector Horizon `H` mark centered at `(cx, cy)` in `size x size` dp:
-    /// left pillar sliding up, right pillar sliding down, and tilted horizon bridge sweeping across
-    /// with a subtle accent glow ring.
-    pub fn draw_animated_horizon_mark(
+    /// Draws the Time Launcher logo on an animated accent plate centered at `(cx, cy)`.
+    pub fn draw_animated_time_launcher_logo(
         &mut self,
         cx: f32,
         cy: f32,
@@ -1818,104 +1820,39 @@ impl<'a> Ui<'a> {
         if a <= 0.01 || size <= 4.0 {
             return;
         }
+        let (logo_width, logo_height, logo_pixels) = time_launcher_logo();
+        let entrance = motion::ease_out_quint((elapsed / 0.42).clamp(0.0, 1.0));
+        let draw_h = size * (0.78 + 0.22 * entrance);
+        let draw_w = draw_h * *logo_width as f32 / *logo_height as f32;
+        let padding = size * 0.06;
         let theme = active_theme();
-        let ring_t = motion::ease_out_cubic((elapsed / 0.55).clamp(0.0, 1.0));
-        let ring_r = size * (0.56 + 0.08 * ring_t);
+        let plate_w = draw_w + padding * 2.0;
+        let plate_h = draw_h + padding * 2.0;
+        let plate_y = cy - plate_h * 0.5 + (1.0 - entrance) * 8.0;
         self.rounded(
-            cx - ring_r,
-            cy - ring_r,
-            ring_r * 2.0,
-            ring_r * 2.0,
-            ring_r * 0.36,
-            color::with_alpha(theme.accent, 0.14 * ring_t * a),
+            cx - plate_w * 0.5,
+            plate_y,
+            plate_w,
+            plate_h,
+            padding,
+            color::with_alpha(theme.accent, entrance * a),
         );
-        self.stroke_rounded(
-            cx - ring_r,
-            cy - ring_r,
-            ring_r * 2.0,
-            ring_r * 2.0,
-            ring_r * 0.36,
-            1.5,
-            color::with_alpha(theme.accent, 0.38 * ring_t * a),
+        let alpha = color::with_alpha(u32::MAX, entrance * a);
+        self.image_tinted(
+            "time-launcher-logo",
+            *logo_width,
+            *logo_height,
+            logo_pixels,
+            cx - draw_w * 0.5,
+            plate_y + padding,
+            draw_w,
+            draw_h,
+            alpha,
         );
-
-        let plate_r = size * 0.46;
-        self.rounded(
-            cx - plate_r,
-            cy - plate_r,
-            plate_r * 2.0,
-            plate_r * 2.0,
-            plate_r * 0.32,
-            color::with_alpha(theme.surface, 0.94 * a),
-        );
-        self.stroke_rounded(
-            cx - plate_r,
-            cy - plate_r,
-            plate_r * 2.0,
-            plate_r * 2.0,
-            plate_r * 0.32,
-            1.4,
-            color::with_alpha(theme.border_strong, 0.85 * a),
-        );
-
-        let t_left = motion::ease_out_quint((elapsed / 0.42).clamp(0.0, 1.0));
-        let t_right = motion::ease_out_quint(((elapsed - 0.08).max(0.0) / 0.42).clamp(0.0, 1.0));
-        let t_bridge = motion::spring_spatial(((elapsed - 0.16).max(0.0) / 0.48).clamp(0.0, 1.0));
-
-        let bar_w = (size * 0.135).max(3.0);
-        let bar_h = (size * 0.56).max(10.0);
-        let bar_r = bar_w * 0.5;
-        let offset_x = size * 0.185;
-
-        // Left pillar sliding up into place
-        let left_slide = (1.0 - t_left) * (size * 0.24);
-        self.rounded(
-            cx - offset_x - bar_w * 0.5,
-            cy - bar_h * 0.5 + left_slide,
-            bar_w,
-            bar_h,
-            bar_r,
-            color::with_alpha(theme.text_primary, t_left * a),
-        );
-
-        // Right pillar sliding down into place
-        let right_slide = -(1.0 - t_right) * (size * 0.24);
-        self.rounded(
-            cx + offset_x - bar_w * 0.5,
-            cy - bar_h * 0.5 + right_slide,
-            bar_w,
-            bar_h,
-            bar_r,
-            color::with_alpha(theme.accent, t_right * a),
-        );
-
-        // Tilted horizon bridge sweeping across from left pillar to right pillar
-        if t_bridge > 0.02 {
-            let x0 = cx - offset_x;
-            let y0 = cy + size * 0.065;
-            let x1 = cx + offset_x;
-            let y1 = cy - size * 0.065;
-            let steps = 15usize;
-            let active_steps = ((steps as f32 * t_bridge).ceil() as usize).clamp(1, steps);
-            let dot_d = (bar_w * 0.92).max(2.5);
-            for i in 0..active_steps {
-                let f = i as f32 / (steps.saturating_sub(1).max(1) as f32);
-                let px = x0 + (x1 - x0) * f;
-                let py = y0 + (y1 - y0) * f;
-                self.rounded(
-                    px - dot_d * 0.5,
-                    py - dot_d * 0.5,
-                    dot_d,
-                    dot_d,
-                    dot_d * 0.5,
-                    color::with_alpha(theme.accent, t_bridge * a),
-                );
-            }
-        }
     }
 
-    /// Renders a clean, modern, minimal animated Horizon intro screen centered on the
-    /// procedural Horizon `H` logo with real initialization progress and smooth cross-dissolve.
+    /// Renders the Time Launcher intro screen with initialization progress
+    /// and a smooth cross-dissolve.
     pub fn draw_horizon_intro(&mut self, elapsed: f32, loading_progress: f32, status_text: &str) {
         let real_prog = loading_progress.clamp(0.0, 1.0);
         let dissolve = if real_prog >= 0.999 && elapsed > 1.15 {
@@ -1939,7 +1876,7 @@ impl<'a> Ui<'a> {
         let cx = w * 0.5;
         let cy = (h * 0.37).clamp(110.0, h - 150.0);
         let mark_size = (h * 0.19).clamp(64.0, 88.0);
-        self.draw_animated_horizon_mark(cx, cy, mark_size, elapsed, dissolve);
+        self.draw_animated_time_launcher_logo(cx, cy, mark_size, elapsed, dissolve);
 
         let title_t =
             motion::ease_out_cubic(((elapsed - 0.18).max(0.0) / 0.42).clamp(0.0, 1.0)) * dissolve;
@@ -1952,7 +1889,7 @@ impl<'a> Ui<'a> {
                 cx,
                 title_y,
                 color::with_alpha(theme.text_primary, title_t),
-                "HORIZON",
+                &crate::lang::get_or("starling.android.loading.title", "TIME LAUNCHER"),
             );
             let sub_y = title_y + 32.0;
             self.text_centered(
@@ -1961,7 +1898,10 @@ impl<'a> Ui<'a> {
                 cx,
                 sub_y,
                 color::with_alpha(theme.text_muted, title_t * 0.9),
-                "RUST EDITION  •  ANDROID LAUNCHER",
+                &crate::lang::get_or(
+                    "starling.android.loading.subtitle",
+                    "MINECRAFT 26.3  •  ANDROID",
+                ),
             );
 
             // Real initialization progress indicator
@@ -2172,8 +2112,8 @@ fn wrapping_lines(ui: &Ui, face: Face, size: f32, text: &str, max_w: f32) -> Vec
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ThemePreset {
-    #[default]
     ObsidianViolet,
+    #[default]
     CyberCyan,
     EmeraldForest,
     CrimsonEmber,
@@ -2224,10 +2164,10 @@ impl ThemePreset {
     /// Returns `(bg_rgb, surface_rgb, accent_rgb, grad_start_rgb, grad_mid_rgb, grad_end_rgb, is_light)`
     pub fn palette_rgb(self) -> (u32, u32, u32, u32, u32, u32, bool) {
         match self {
-            Self::ObsidianViolet | Self::Custom => (
+            Self::ObsidianViolet => (
                 0x13111C, 0x1D192B, 0x9A7BFF, 0x161129, 0x1E1638, 0x0E0C16, false,
             ),
-            Self::CyberCyan => (
+            Self::CyberCyan | Self::Custom => (
                 0x0C131F, 0x152033, 0x38BDF8, 0x0D1B2E, 0x102942, 0x09101B, false,
             ),
             Self::EmeraldForest => (
@@ -2370,16 +2310,16 @@ pub struct LauncherThemeConfig {
 impl Default for LauncherThemeConfig {
     fn default() -> Self {
         Self {
-            preset: ThemePreset::ObsidianViolet,
+            preset: ThemePreset::CyberCyan,
             appearance: ThemeAppearance::Dark,
             background_mode: BackgroundMode::Solid,
-            custom_bg_hex: "#13111C".into(),
-            custom_surface_hex: "#1D192B".into(),
-            custom_accent_hex: "#9A7BFF".into(),
+            custom_bg_hex: "#0C131F".into(),
+            custom_surface_hex: "#152033".into(),
+            custom_accent_hex: "#38BDF8".into(),
             gradient_direction: GradientDirection::DiagonalDown,
-            gradient_start_hex: "#1A1333".into(),
-            gradient_mid_hex: "#131A2E".into(),
-            gradient_end_hex: "#0D0B14".into(),
+            gradient_start_hex: "#0D1B2E".into(),
+            gradient_mid_hex: "#102942".into(),
+            gradient_end_hex: "#09101B".into(),
             gradient_mid_pos: 0.50,
             use_three_stops: true,
         }
@@ -2489,22 +2429,22 @@ impl LauncherThemeConfig {
         }
         self.gradient_mid_pos = self.gradient_mid_pos.clamp(0.15, 0.85);
         if parse_hex_color(&self.custom_bg_hex).is_none() {
-            self.custom_bg_hex = "#13111C".into();
+            self.custom_bg_hex = "#0C131F".into();
         }
         if parse_hex_color(&self.custom_surface_hex).is_none() {
-            self.custom_surface_hex = "#1D192B".into();
+            self.custom_surface_hex = "#152033".into();
         }
         if parse_hex_color(&self.custom_accent_hex).is_none() {
-            self.custom_accent_hex = "#9A7BFF".into();
+            self.custom_accent_hex = "#38BDF8".into();
         }
         if parse_hex_color(&self.gradient_start_hex).is_none() {
-            self.gradient_start_hex = "#1A1333".into();
+            self.gradient_start_hex = "#0D1B2E".into();
         }
         if parse_hex_color(&self.gradient_mid_hex).is_none() {
-            self.gradient_mid_hex = "#131A2E".into();
+            self.gradient_mid_hex = "#102942".into();
         }
         if parse_hex_color(&self.gradient_end_hex).is_none() {
-            self.gradient_end_hex = "#0D0B14".into();
+            self.gradient_end_hex = "#09101B".into();
         }
     }
 
@@ -2547,13 +2487,13 @@ impl LauncherThemeConfig {
         if is_light && rgb_luminance(bg_rgb) < 0.45 {
             bg_rgb = blend_rgb(0xF3F1FA, def_acc, 0.06);
         } else if !is_light && rgb_luminance(bg_rgb) > 0.65 {
-            bg_rgb = 0x13111C;
+            bg_rgb = 0x0C131F;
         }
 
         let mut accent_rgb = parse_hex_color(&self.custom_accent_hex).unwrap_or(def_acc);
         // Protect accent legibility against background
         if is_light && rgb_luminance(accent_rgb) > 0.72 {
-            accent_rgb = blend_rgb(accent_rgb, 0x1E1638, 0.45);
+            accent_rgb = blend_rgb(accent_rgb, 0x102942, 0.45);
         } else if !is_light && rgb_luminance(accent_rgb) < 0.15 {
             accent_rgb = blend_rgb(accent_rgb, 0xFFFFFF, 0.45);
         }
@@ -2930,7 +2870,7 @@ mod tests {
             ..Default::default()
         };
         cfg.sanitize();
-        assert_eq!(cfg.custom_bg_hex, "#13111C");
+        assert_eq!(cfg.custom_bg_hex, "#0C131F");
         assert_eq!(cfg.gradient_mid_pos, 0.85);
 
         cfg.apply_preset(ThemePreset::DaylightFrost);
