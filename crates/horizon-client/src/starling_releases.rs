@@ -78,11 +78,13 @@ fn update_for_abi(latest: &serde_json::Value, current: &str, abi: &str) -> Optio
         return None;
     }
     let version = tag.trim_start_matches('v');
-    let name = format!("starling-{version}-{abi}.apk");
-    let apk = latest["assets"]
-        .as_array()?
+    let assets = latest["assets"].as_array()?;
+    let current_name = format!("time-launcher-{version}-{abi}.apk");
+    let legacy_name = format!("starling-{version}-{abi}.apk");
+    let apk = assets
         .iter()
-        .find(|a| a["name"].as_str() == Some(name.as_str()))?;
+        .find(|a| a["name"].as_str() == Some(current_name.as_str()))
+        .or_else(|| assets.iter().find(|a| a["name"].as_str() == Some(legacy_name.as_str())))?;
     Some(Update {
         version: version.to_owned(),
         name: apk["name"].as_str()?.to_owned(),
@@ -320,8 +322,8 @@ mod tests {
     }
 
     #[test]
-    fn only_starlings_own_apk_is_an_update() {
-        // Horizon Android's last release, the organisation's latest today: not Starling's.
+    fn only_the_apps_own_apk_is_an_update() {
+        // Horizon Android's last release is not the app's own.
         let horizon =
             json!({"tag_name": "v0.7.8", "assets": [asset("Horizon-Android-0.7.8-arm64-v8a.apk")]});
         assert_eq!(update_for_abi(&horizon, "0.2.2", "arm64-v8a"), None);
@@ -332,16 +334,26 @@ mod tests {
             asset("starling-preview-0.8.0-arm64-v8a.apk"),
             asset("StarlingVisuals.zip"),
             asset("starling-0.8.0-arm64-v8a.apk"),
+            asset("time-launcher-0.8.0-arm64-v8a.apk"),
         ]});
         let update = update_for_abi(&release, "0.2.2", "arm64-v8a").unwrap();
         assert_eq!(update.version, "0.8.0");
-        assert_eq!(update.name, "starling-0.8.0-arm64-v8a.apk");
+        assert_eq!(update.name, "time-launcher-0.8.0-arm64-v8a.apk");
         assert_eq!(update.sha256.as_deref(), Some("ab"));
         assert_eq!(
             update_for_abi(&release, "0.8.0", "arm64-v8a"),
             None,
             "not newer"
         );
+    }
+
+    #[test]
+    fn legacy_apk_names_remain_updateable() {
+        let release = json!({"tag_name": "v0.8.0", "assets": [
+            asset("starling-0.8.0-arm64-v8a.apk"),
+        ]});
+        let update = update_for_abi(&release, "0.2.2", "arm64-v8a").unwrap();
+        assert_eq!(update.name, "starling-0.8.0-arm64-v8a.apk");
     }
 
     #[test]

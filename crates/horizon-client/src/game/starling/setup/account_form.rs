@@ -197,7 +197,7 @@ impl Form {
         let x = (w - cw) / 2.;
         let y = ((available_h - ch) / 2.).max(8.);
         let inner = cw - 32.;
-        ui.rounded(x, y, cw, ch, 14., color::bg());
+        ui.rounded(x, y, cw, ch, 14., color::panel());
         ui.border(x, y, cw, ch, 14., color::border());
         ui.text(
             Face::Semibold,

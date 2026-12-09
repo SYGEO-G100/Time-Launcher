@@ -61,8 +61,8 @@ public final class LauncherActivity extends Activity {
             }, "starling-restart").start();
         } else if (file != null) {
             final AlertDialog copying =
-                    new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                            .setMessage("Handing the file to Starling...")
+                    new AlertDialog.Builder(this, R.style.Starling_Dialog)
+                            .setMessage("Handing the file to Time Launcher...")
                             .setCancelable(false)
                             .show();
             receive(this, file, new Runnable() {

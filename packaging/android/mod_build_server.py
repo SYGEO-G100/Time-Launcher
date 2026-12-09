@@ -143,7 +143,7 @@ def commit_of(version):
     try:
         return json.loads((ROOT / "versions.json").read_text())[version]
     except (OSError, ValueError, KeyError):
-        raise Refused(f"The build server has no game for Starling {version[:32]}. Update the game.")
+        raise Refused(f"The build server has no game for Time Launcher {version[:32]}. Update the game.")
 
 
 def result_of(key):

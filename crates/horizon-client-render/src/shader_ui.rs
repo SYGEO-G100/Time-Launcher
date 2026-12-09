@@ -394,7 +394,7 @@ fn description(item: Item, s: &Settings, screens: &[PackScreen]) -> String {
             lang::get("Put shader pack .zip files or folders in it."),
             crate::options_ui::shader_folder_note()
         ),
-        Item::Catalog => lang::get("Shader packs to download, from Starling's catalog."),
+        Item::Catalog => lang::get("Shader packs to download, from Time Launcher's catalog."),
         Item::Reset => lang::get("Puts every option of this pack back to its default."),
         Item::ShadowCache => {
             lang::get("Reuses the pack shadow map when sun, view and world match. Off by default.")

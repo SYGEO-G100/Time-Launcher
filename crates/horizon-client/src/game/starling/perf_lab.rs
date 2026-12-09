@@ -318,12 +318,15 @@ fn send(report: Value) {
                 .set("Content-Type", "application/json")
                 .send_bytes(&body);
             match result {
-                Ok(_) => log::info!("Starling: performance report sent ({} bytes)", body.len()),
-                Err(e) => log::warn!("Starling: performance report not sent: {e}"),
+                Ok(_) => log::info!(
+                    "Time Launcher: performance report sent ({} bytes)",
+                    body.len()
+                ),
+                Err(e) => log::warn!("Time Launcher: performance report not sent: {e}"),
             }
         });
     if let Err(e) = spawned {
-        log::warn!("Starling: performance report: {e}");
+        log::warn!("Time Launcher: performance report: {e}");
     }
 }
 
@@ -354,7 +357,7 @@ impl PerfLab {
         if let Err(e) =
             std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(dir.join(CHOICES), text))
         {
-            log::warn!("Starling: performance test: {e}");
+            log::warn!("Time Launcher: performance test: {e}");
         }
     }
 
@@ -723,7 +726,7 @@ impl Game<'_> {
             told: None,
         });
         self.perf_lab.choose(Choices::default());
-        log::info!("Starling: guided performance test started");
+        log::info!("Time Launcher: guided performance test started");
     }
 
     /// One counted frame of the guided test: it adds to the way of drawing in play, and tells
@@ -798,7 +801,7 @@ impl Game<'_> {
             lang::tr("starling.perf.guided.done_auto", &[&format!("{own:.0}")])
         };
         self.system_message(Text::literal(message));
-        log::info!("Starling: guided performance test done");
+        log::info!("Time Launcher: guided performance test done");
         if let Some(app) = self.perf_lab_test_build() {
             let mut report = self.perf_lab.report("guided", self.perf_lab_device(), &app);
             report["guided"] = Value::Array(
@@ -826,7 +829,7 @@ impl Game<'_> {
         let text = match serde_json::to_vec_pretty(&self.perf_lab.file(self.perf_lab_device())) {
             Ok(text) => text,
             Err(e) => {
-                log::warn!("Starling: performance test: {e}");
+                log::warn!("Time Launcher: performance test: {e}");
                 return;
             }
         };
@@ -838,7 +841,7 @@ impl Game<'_> {
                 .and_then(|()| std::fs::write(&stage, &text))
                 .and_then(|()| std::fs::rename(&stage, &path));
             if let Err(e) = result {
-                log::warn!("Starling: performance test: {}: {e}", path.display());
+                log::warn!("Time Launcher: performance test: {}: {e}", path.display());
             }
         };
         if now {
@@ -847,7 +850,7 @@ impl Game<'_> {
             .name("Performance test".into())
             .spawn(write)
         {
-            log::warn!("Starling: performance test: {e}");
+            log::warn!("Time Launcher: performance test: {e}");
         }
     }
 
@@ -874,7 +877,7 @@ impl Game<'_> {
             10 => {
                 if let Some(g) = self.perf_lab.guided.take() {
                     self.perf_lab.choose(g.before);
-                    log::info!("Starling: guided performance test stopped");
+                    log::info!("Time Launcher: guided performance test stopped");
                 } else {
                     self.perf_lab_guided_start();
                 }
@@ -920,7 +923,7 @@ impl Game<'_> {
             }
             _ => return,
         }
-        log::info!("Starling: performance test choices {c:?}");
+        log::info!("Time Launcher: performance test choices {c:?}");
         self.perf_lab.choose(c);
         self.perf_lab.save_choices();
     }

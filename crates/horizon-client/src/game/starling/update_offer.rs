@@ -321,7 +321,7 @@ impl Game<'_> {
             + button_h
             + pad;
         let (x, y) = ((w - card_w) / 2.0, ((h - card_h) / 2.0).max(8.0));
-        ui.rounded(x, y, card_w, card_h, 14.0, color::bg());
+        ui.rounded(x, y, card_w, card_h, 14.0, color::panel());
         ui.border(x, y, card_w, card_h, 14.0, color::border());
         ui.text(
             Face::Semibold,

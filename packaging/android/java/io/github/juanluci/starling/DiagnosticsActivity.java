@@ -53,6 +53,7 @@ public final class DiagnosticsActivity extends Activity {
     private int intro;
     private Typeface regular, semibold;
     private int color(int id) { return getResources().getColor(id, getTheme()); }
+    private int alpha(int color, int alpha) { return (color & 0x00ffffff) | (alpha << 24); }
     private int dp(float value) { return (int) (value * getResources().getDisplayMetrics().density + .5f); }
     private GradientDrawable shape(int fill, int radius, boolean border) {
         GradientDrawable drawable = new GradientDrawable();
@@ -77,13 +78,13 @@ public final class DiagnosticsActivity extends Activity {
         regular = Typeface.createFromAsset(getAssets(), "diagnostic-fonts/Geist-Regular.ttf");
         semibold = Typeface.createFromAsset(getAssets(), "diagnostic-fonts/Geist-SemiBold.ttf");
         FrameLayout backdrop = new FrameLayout(this);
-        backdrop.setBackgroundColor(color(R.color.starling_page));
+        backdrop.setBackgroundColor(alpha(color(R.color.starling_page), 0xf0));
         backdrop.setPadding(dp(24), dp(24), dp(24), dp(24));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(24);
         root.setPadding(pad, pad, pad, pad);
-        root.setBackground(shape(color(R.color.starling_page), 14, true));
+        root.setBackground(shape(alpha(color(R.color.starling_surface), 0xf8), 14, true));
         TextView title = new TextView(this);
         title.setText(R.string.diagnostics_title);
         title.setTextSize(18);
@@ -168,8 +169,9 @@ public final class DiagnosticsActivity extends Activity {
     private void style(Button button, boolean primary) {
         int ink = color(primary ? R.color.starling_on_accent : R.color.starling_ink);
         button.setTextColor(new ColorStateList(new int[][] {new int[] {-android.R.attr.state_enabled}, new int[] {}}, new int[] {(ink & 0xffffff) | 0x66000000, ink}));
-        int fill = primary ? color(R.color.starling_accent) : ((color(R.color.starling_ink) & 0xffffff) | 0x14000000);
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24ecedf3), shape(fill, 10, false), null));
+        int fill = primary ? alpha(color(R.color.starling_accent), 0xf0) : alpha(color(R.color.starling_plate_soft), 0xe0);
+        int ripple = alpha(color(R.color.starling_accent), 0x38);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple), shape(fill, 10, false), null));
     }
     private void busy(boolean value) {
         for (Button button : actions) button.setEnabled(!value);
@@ -266,12 +268,12 @@ public final class DiagnosticsActivity extends Activity {
     private void showLog(String result) {
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         FrameLayout backdrop = new FrameLayout(this);
-        backdrop.setBackgroundColor(color(R.color.starling_page));
+        backdrop.setBackgroundColor(alpha(color(R.color.starling_page), 0xf0));
         backdrop.setPadding(dp(24), dp(24), dp(24), dp(24));
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(24), dp(24), dp(24), dp(24));
-        card.setBackground(shape(color(R.color.starling_page), 14, true));
+        card.setBackground(shape(alpha(color(R.color.starling_surface), 0xf8), 14, true));
         TextView title = new TextView(this);
         title.setText(R.string.diagnostics_view_log);
         title.setTextSize(18);

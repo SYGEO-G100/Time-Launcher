@@ -311,7 +311,7 @@ pub fn upload_skin(key: String, png: Vec<u8>, slim: bool) {
                 Upload::Sent
             }
             Err(e) => {
-                log::warn!("Starling: the skin was not uploaded: {e}");
+                log::warn!("Time Launcher: the skin was not uploaded: {e}");
                 Upload::Failed(e)
             }
         };
@@ -379,7 +379,7 @@ fn keep_renewing() {
                 match renew(generation) {
                     Ok(state) => finish(generation, Ok(state)),
                     Err(_) => log::warn!(
-                        "Starling: background account renewal failed; open Accounts to sign in again."
+                        "Time Launcher: background account renewal failed; open Accounts to sign in again."
                     ),
                 }
             }

@@ -54,15 +54,17 @@ pub mod color {
     pub fn bg() -> u32 {
         hex(p().page, 255)
     }
-    /// Hover plates, secondary buttons, fields, the segmented track: the
-    /// dark palette's soft plate, as ink over the veil so the plates read the
-    /// same over any backdrop (over the page colour they are `plate_soft`).
+    /// Hover plates, secondary buttons, fields and tracks.
     pub fn raised() -> u32 {
-        hex(p().ink, 20)
+        hex(P.plate_soft, 224)
     }
-    /// Pressed plates and a switch that is off (`plate`, the same way).
+    /// Pressed plates and a switch that is off.
     pub fn hover() -> u32 {
-        hex(p().ink, 36)
+        hex(P.plate, 236)
+    }
+    /// Panels and cards, slightly translucent over the page.
+    pub fn panel() -> u32 {
+        hex(P.surface, 244)
     }
     /// One-pixel rules between rows, slider tracks.
     pub fn border() -> u32 {
@@ -831,7 +833,7 @@ mod tests {
             },
         );
         let mut ui = Ui::new(&atlas, &mut first, (-1., -1.));
-        ui.text(Face::Regular, 16., 10., 10., color::text(), "Starling");
+        ui.text(Face::Regular, 16., 10., 10., color::text(), "Time Launcher");
         ui.finish();
         let before = first.patches.clone();
         let mut second = HudBatch::new(
@@ -878,7 +880,7 @@ mod tests {
             },
         );
         let mut ui = Ui::new(&atlas, &mut third, (-1., -1.));
-        ui.text(Face::Regular, 16., 10., 10., color::text(), "Starling");
+        ui.text(Face::Regular, 16., 10., 10., color::text(), "Time Launcher");
         ui.finish();
         assert!(third.patches.is_empty());
     }

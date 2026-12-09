@@ -339,7 +339,7 @@ impl Game<'_> {
                     .pad_action(action, true)
                     .and_then(|()| self.pad_action(action, false))
             {
-                log::warn!("Starling: touch {action}: {e:#}");
+                log::warn!("Time Launcher: touch {action}: {e:#}");
             }
         }
         if debug {

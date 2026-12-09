@@ -3,7 +3,7 @@
 //! generated from [`css`] by `cargo run -p xtask -- tokens`, which the site's build reads from main). Change a value here and all three
 //! follow. The system is described in `docs/design-system.md`.
 //!
-//! Cool neutrals in two appearances and one violet accent; Geist and Geist Mono, bundled here
+//! Cool blue neutrals in two appearances and one cyber-blue accent; Geist and Geist Mono, bundled here
 //! under the SIL Open Font License (`fonts/OFL-Geist.txt`). The launcher's night look and its
 //! Bricolage Grotesque are in [`night`]. Colours are `0xRRGGBB`; sizes
 //! are in logical pixels.
@@ -390,34 +390,34 @@ pub struct Palette {
 }
 
 pub const LIGHT: Palette = Palette {
-    page: 0xfafafc,
-    plate_soft: 0xf3f3f8,
-    plate: 0xebecf4,
-    surface: 0xffffff,
-    rule: 0xe2e3ea,
-    ink: 0x16181f,
-    ink_soft: 0x3b3e49,
-    muted: 0x646875,
-    accent: 0x5b3fd6,
+    page: 0xeaf5fb,
+    plate_soft: 0xddeef7,
+    plate: 0xcce4f2,
+    surface: 0xf5fbff,
+    rule: 0xb6d7e8,
+    ink: 0x112a3a,
+    ink_soft: 0x294d64,
+    muted: 0x46647a,
+    accent: 0x005f91,
     on_accent: 0xffffff,
-    danger: 0xb4372a,
-    success: 0x1d7a48,
+    danger: 0xa12c3a,
+    success: 0x176b45,
     dark: false,
 };
 
 pub const DARK: Palette = Palette {
-    page: 0x0d0e13,
-    plate_soft: 0x181a22,
-    plate: 0x20222c,
-    surface: 0x16181f,
-    rule: 0x24262f,
-    ink: 0xecedf3,
-    ink_soft: 0xc5c7d1,
-    muted: 0x8b8f9c,
-    accent: 0x9a86ff,
-    on_accent: 0x0d0e13,
-    danger: 0xf07a68,
-    success: 0x45c27a,
+    page: 0x071321,
+    plate_soft: 0x0b263b,
+    plate: 0x12344f,
+    surface: 0x0b1c2c,
+    rule: 0x23445c,
+    ink: 0xeaf6ff,
+    ink_soft: 0xbedaf0,
+    muted: 0x8fb1c9,
+    accent: 0x1ab8ff,
+    on_accent: 0x062235,
+    danger: 0xff8a80,
+    success: 0x6ee7a8,
     dark: true,
 };
 

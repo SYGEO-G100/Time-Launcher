@@ -80,6 +80,8 @@ public class StarlingActivity extends NativeActivity {
     /** Android's answer to the permissions the running build's mods need. */
     private static final int MOD_PERMISSIONS = 3;
 
+    private int color(int id) { return getResources().getColor(id, getTheme()); }
+
     /** The build with native mods this game runs (loadGame), or null for the APK's own. */
     private File modBuild;
 
@@ -155,20 +157,22 @@ public class StarlingActivity extends NativeActivity {
     /** The game has drawn: the window may show (firstFrame). */
     private volatile boolean drawn;
 
-    /** Shared storage's Starling folder when the player allowed the app to use it, else null:
-     *  StarlingDev for Starling Dev (build_apk.py --dev) and StarlingPreview for Starling Preview
-     *  (--preview), which keep out of the release's. */
+    /** Shared storage's Time Launcher folder when allowed, else null. Existing Starling folders
+     *  remain in use so an upgrade does not abandon the player's files. */
     static String sharedFolder(Context context) {
         boolean allowed = Build.VERSION.SDK_INT >= 30
                 ? Environment.isExternalStorageManager()
                 : context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                         == PackageManager.PERMISSION_GRANTED;
         String id = context.getPackageName();
-        String name = id.endsWith(".dev") ? "StarlingDev"
+        String name = id.endsWith(".dev") ? "Time Launcher Dev"
+                : id.endsWith(".preview") ? "Time Launcher Preview" : "Time Launcher";
+        String legacy = id.endsWith(".dev") ? "StarlingDev"
                 : id.endsWith(".preview") ? "StarlingPreview" : "Starling";
-        return allowed
-                ? new File(Environment.getExternalStorageDirectory(), name).getPath()
-                : null;
+        File storage = Environment.getExternalStorageDirectory();
+        File oldFolder = new File(storage, legacy);
+        File folder = oldFolder.exists() ? oldFolder : new File(storage, name);
+        return allowed ? folder.getPath() : null;
     }
 
     public void openDiagnostics() {
@@ -593,7 +597,7 @@ public class StarlingActivity extends NativeActivity {
         if (missing.isEmpty()) {
             return;
         }
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.Starling_Dialog)
                 .setTitle("A native mod needs a permission")
                 .setMessage(said + "\n\nAndroid asks you next. You can change it later in the "
                         + "app's settings.")
@@ -635,12 +639,12 @@ public class StarlingActivity extends NativeActivity {
         float dp = getResources().getDisplayMetrics().density;
         // The game's own look, not the system's white box; the keyboard leaves the warning in view.
         GradientDrawable box = new GradientDrawable();
-        box.setColor(0xFF1E2127);
+        box.setColor(color(R.color.starling_surface));
         box.setCornerRadius(8 * dp);
-        box.setStroke(Math.round(dp), 0xFF8B7CF6);
+        box.setStroke(Math.round(dp), color(R.color.starling_accent));
         address.setBackground(box);
-        address.setTextColor(0xFFFFFFFF);
-        address.setHintTextColor(0xFF8A8F98);
+        address.setTextColor(color(R.color.starling_ink));
+        address.setHintTextColor(color(R.color.starling_muted));
         address.setPadding(Math.round(12 * dp), Math.round(10 * dp), Math.round(12 * dp),
                 Math.round(10 * dp));
         address.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
@@ -657,11 +661,11 @@ public class StarlingActivity extends NativeActivity {
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         message.setSpan(new StyleSpan(Typeface.BOLD), 0, warning.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        message.append("\n\nThe game another server sends back runs inside Starling with full "
+        message.append("\n\nThe game another server sends back runs inside Time Launcher with full "
                 + "access, including your worlds and your signed-in account. Only use a server you "
                 + "run yourself or fully trust. Your native mods are the only files sent to it.");
 
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.Starling_Dialog)
                 .setTitle("Build server")
                 .setMessage(message)
                 .setView(frame)
@@ -678,7 +682,7 @@ public class StarlingActivity extends NativeActivity {
                         }
                     }
                 })
-                .setNeutralButton("Use Starling's", new DialogInterface.OnClickListener() {
+                .setNeutralButton("Use Time Launcher's", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         NativeMods.chooseBuildServer(StarlingActivity.this, null);
@@ -701,13 +705,13 @@ public class StarlingActivity extends NativeActivity {
         return names.toString();
     }
 
-    /** Whether the player allowed the Starling folder (they may have just come back from it). */
+    /** Whether the player allowed the shared game folder (they may have just come back from it). */
     public boolean fileAccessAllowed() {
         return sharedFolder(this) != null;
     }
 
     /**
-     * Android's setting that allows the Starling folder, in a task of its own: home and Starling's
+     * Android's setting that allows the shared game folder, in a task of its own: home and the app's
      * icon bring the player back to the game, not to the setting.
      */
     public void openFileAccessSettings() {
@@ -917,7 +921,7 @@ public class StarlingActivity extends NativeActivity {
         if (clipboard == null) {
             return false;
         }
-        clipboard.setPrimaryClip(ClipData.newPlainText("Starling", text));
+        clipboard.setPrimaryClip(ClipData.newPlainText("Time Launcher", text));
         return true;
     }
 

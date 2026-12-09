@@ -2,4 +2,7 @@
 <resources>
     <!-- The game's window: black, without a title, over the whole screen. -->
     <style name="Starling.Game" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+    <style name="Starling.Dialog" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
+        <item name="android:colorAccent">@color/starling_accent</item>
+    </style>
 </resources>

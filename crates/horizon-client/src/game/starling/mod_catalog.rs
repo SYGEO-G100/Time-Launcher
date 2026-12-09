@@ -236,7 +236,7 @@ fn draw_confirm(ui: &mut Ui<'_>, title: &str, drawn: &mut Vec<([f32; 4], Act)>) 
     ui.fill(0.0, 0.0, w, h, color::hex(0x00_00_00, 190));
     let width = CONFIRM_W.min(w - 2.0 * MARGIN);
     let panel = [(w - width) / 2.0, (h - CONFIRM_H) / 2.0, width, CONFIRM_H];
-    ui.rounded(panel[0], panel[1], panel[2], panel[3], 14.0, color::bg());
+    ui.rounded(panel[0], panel[1], panel[2], panel[3], 14.0, color::panel());
     ui.rounded(
         panel[0],
         panel[1],
@@ -914,11 +914,17 @@ impl Game<'_> {
         let (w, h) = (ui.w, ui.h);
         let edge = w - MARGIN - if card.typing { w * NAV_BAR_SHARE } else { 0.0 };
         let mut drawn = Vec::new();
-        ui.fill(0.0, 0.0, w, h, color::bg());
+        ui.fill(0.0, 0.0, w, h, color::with_alpha(color::bg(), 0.94));
         draw_list(&mut ui, card, &shared, edge, &mut drawn);
         // The rows go under these two.
-        ui.fill(0.0, 0.0, w, HEAD_H, color::bg());
-        ui.fill(0.0, h - FOOT_H, w, FOOT_H, color::bg());
+        ui.fill(0.0, 0.0, w, HEAD_H, color::with_alpha(color::bg(), 0.97));
+        ui.fill(
+            0.0,
+            h - FOOT_H,
+            w,
+            FOOT_H,
+            color::with_alpha(color::bg(), 0.97),
+        );
         draw_head(&mut ui, card, edge, &mut drawn);
         draw_foot(&mut ui, card, &shared, edge, &mut drawn);
         if let Some(project) = &card.removing {

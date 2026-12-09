@@ -380,7 +380,7 @@ fn download(build: &Build, version: &str, shared: &Mutex<Shared>) -> Result<Stri
         ));
     }
     if about["version"].as_str() != Some(version) {
-        return Err(format!("That build is not for Starling {version}."));
+        return Err(format!("That build is not for Time Launcher {version}."));
     }
     let want = about["sha256"].as_str().unwrap_or_default().to_owned();
     if want.len() != 64 {
@@ -1042,7 +1042,7 @@ impl Game<'_> {
                     "Native mods".to_owned(),
                     format!(
                         "{playing}{found} Native mods run with the game's full access. To add \
-                         one, open its .hnmod with Starling and press Compile on its row."
+                         one, open its .hnmod with Time Launcher and press Compile on its row."
                     ),
                 )
             }
@@ -1057,7 +1057,7 @@ impl Game<'_> {
             Stage::Chosen(name) => {
                 acts.push(("Restart now".into(), Act::Restart));
                 danger = came_from(name).map(|host| {
-                    format!("This build came from {host}, not from Starling's server.")
+                    format!("This build came from {host}, not from Time Launcher's server.")
                 });
                 (
                     if name.starts_with(COMPILED) {
@@ -1065,8 +1065,8 @@ impl Game<'_> {
                     } else {
                         format!("{} is ready", label(name))
                     },
-                    "It plays from the next start. If it closes before it shows, Starling starts \
-                     without it the time after."
+                    "It plays from the next start. If it closes before it shows, \
+                     Time Launcher starts without it the time after."
                         .into(),
                 )
             }
@@ -1096,9 +1096,9 @@ impl Game<'_> {
                 acts.push(("Build server...".into(), Act::Server));
                 danger = custom_host.map(|host| {
                     format!(
-                        "{host} is not Starling's server. The game it sends back runs with full \
-                         access, including your worlds and your signed-in account. We take no \
-                         responsibility for it."
+                        "{host} is not Time Launcher's server. The game it sends back runs with \
+                         full access, including your worlds and your signed-in account. We take \
+                         no responsibility for it."
                     )
                 });
                 let on_github = if custom_host.is_none() {
@@ -1108,7 +1108,7 @@ impl Game<'_> {
                     ""
                 };
                 let server = custom_host.map_or_else(
-                    || "Starling's build server".to_owned(),
+                    || "Time Launcher's build server".to_owned(),
                     |host| format!("the build server at {host}"),
                 );
                 (
@@ -1118,7 +1118,7 @@ impl Game<'_> {
                          game can on this phone, so only compile mods you trust. It is sent to \
                          {server}, which compiles the game with your native mods in a few \
                          minutes; then the game restarts with them. If it closes before it shows, \
-                         Starling starts without it the time after.{on_github}"
+                         Time Launcher starts without it the time after.{on_github}"
                     ),
                 )
             }
@@ -1152,7 +1152,7 @@ impl Game<'_> {
             - gap
             + pad;
         let (x, y) = ((w - card_w) / 2.0, ((h - card_h) / 2.0).max(4.0));
-        ui.rounded(x, y, card_w, card_h, 14.0, color::bg());
+        ui.rounded(x, y, card_w, card_h, 14.0, color::panel());
         ui.border(x, y, card_w, card_h, 14.0, color::border());
         ui.text(
             Face::Semibold,
@@ -1244,7 +1244,7 @@ impl Game<'_> {
             card.fishing.draw(&mut ui, w, h, h - 58.0, now);
         }
         let (pad, bar_h, hide_w) = (16.0, 44.0, 84.0);
-        ui.rounded(pad, pad, w - 2.0 * pad, bar_h, 12.0, color::bg());
+        ui.rounded(pad, pad, w - 2.0 * pad, bar_h, 12.0, color::panel());
         ui.text(
             Face::Regular,
             14.0,

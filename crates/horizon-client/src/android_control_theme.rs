@@ -93,12 +93,10 @@ pub mod color {
     }
     /// The page, under every veil.
     pub const BG: u32 = hex(P.page, 255);
-    /// Hover plates, secondary buttons, fields, the segmented track: the
-    /// dark palette's soft plate, as ink over the veil so the plates read the
-    /// same over any backdrop (over the page colour they are `plate_soft`).
-    pub const RAISED: u32 = hex(P.ink, 20);
-    /// Pressed plates and a switch that is off (`plate`, the same way).
-    pub const HOVER: u32 = hex(P.ink, 36);
+    /// Hover plates, secondary buttons, fields and tracks.
+    pub const RAISED: u32 = hex(P.plate_soft, 224);
+    /// Pressed plates and a switch that is off.
+    pub const HOVER: u32 = hex(P.plate, 236);
     /// One-pixel rules between rows, slider tracks.
     pub const BORDER: u32 = hex(P.rule, 255);
     /// Text and selection (`ink`).

@@ -22,14 +22,16 @@ use winit::event::{Touch, TouchPhase};
 /// What the screen offers now.
 #[derive(Clone, Debug, PartialEq)]
 enum Step {
-    /// Before anything: the Starling folder the title screen offers too (files_offer.rs), so the
-    /// game's files are where a player can reach them, and a bug report's log with them.
+    /// Before anything: the Starling folder offer (files_offer.rs), so the game's files are where
+    /// a player can reach them, and a bug report's log with them.
     #[cfg(target_os = "android")]
     Folder(super::files_offer::Stage),
     /// Horizon Android is on the phone: its worlds and resource packs can come over
     /// (HorizonImport.java). True once its folder was asked for: they are arriving.
     #[cfg(target_os = "android")]
     Horizon(bool),
+    /// Attribution notice shown before fetching game files for this fork.
+    ForkNotice,
     /// Nothing under way: sign in, play offline, or bring resources from a computer.
     Start,
     /// Play offline chosen: whether the player is sure (most servers need a sign-in).
@@ -60,7 +62,7 @@ enum Step {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Action {
-    /// The Starling folder: Android's setting that allows it, or, allowed, the restart that moves
+    /// The shared folder: Android's setting that allows it, or, allowed, the restart that moves
     /// the files.
     #[cfg(target_os = "android")]
     Folder,
@@ -92,17 +94,20 @@ enum Action {
     Pick,
     /// After a failure: the step that failed, again.
     Retry,
-    /// While it waits: to the water, back from it, or to the game's settings.
+    /// While it waits: to the water or back from it.
     Fish,
     Back,
-    Settings,
     Diagnostics,
+    Starling,
+    ContinueTimeLauncher,
 }
 
 #[derive(Default)]
 pub(super) struct Setup {
     /// The saved sign-in renewed, once.
     resumed: bool,
+    /// The player has acknowledged that Time Launcher is a fork.
+    fork_notice_seen: bool,
     /// The Starling folder's setting opened, waiting for the player to come back from it.
     #[cfg(target_os = "android")]
     folder_asked: bool,
@@ -185,6 +190,7 @@ fn step(setup: &Setup, failure: &str) -> Step {
         Files::Failed(e) => return Step::Failed(e),
         // Ready: the preparing starts by itself (poll_setup).
         Files::Ready => return Step::Java(0, 0),
+        Files::Missing if !setup.fork_notice_seen => return Step::ForkNotice,
         Files::Missing => {}
     }
     if setup.form.is_some() {
@@ -288,47 +294,57 @@ fn mb(bytes: u64) -> String {
 }
 
 /// What the step says: title, body, and the line under it.
-fn texts(step: &Step) -> (&'static str, String, Option<String>) {
+fn texts(step: &Step) -> (String, String, Option<String>) {
     match step {
         #[cfg(target_os = "android")]
         Step::Folder(stage) => {
             let [title, body, ..] = super::files_offer::texts(*stage);
-            (title, body.into(), None)
+            (title.into(), body.into(), None)
         }
         #[cfg(target_os = "android")]
         Step::Horizon(false) => (
-            "Coming from Horizon Android?",
-            "Horizon Android is part of Starling now: bring your worlds and resource packs over. \
-             Close Horizon Android first, then, in the folder that opens, tap Use this folder and \
-             Allow."
+            "Coming from Horizon Android?".into(),
+            "Horizon Android is part of Time Launcher now: bring your worlds and resource packs \
+             over. Close Horizon Android first, then, in the folder that opens, tap Use this folder \
+             and Allow."
                 .into(),
             Some("They are copied: Horizon Android keeps its own.".into()),
         ),
         #[cfg(target_os = "android")]
         Step::Horizon(true) => (
-            "Coming from Horizon Android?",
+            "Coming from Horizon Android?".into(),
             "Your worlds and resource packs are on their way: the note at the top says what each \
              one added. Tap Next when they are in."
                 .into(),
             None,
         ),
-        Step::Start => ("Set up Starling", tr("setup.intro"), None),
+        Step::ForkNotice => (
+            tr_or("fork_notice.title", "Before you continue"),
+            tr_or(
+                "fork_notice.body",
+                "THIS PROJECT DOES NOT FULLY BELONG TO ME AND IS A FORK!\nIf you'd like to use \
+                 Starling (the original project this launcher is based on), please choose the \
+                 option below.",
+            ),
+            None,
+        ),
+        Step::Start => ("Set up Time Launcher".into(), tr("setup.intro"), None),
         Step::Offline => (
-            "Are you sure?",
+            "Are you sure?".into(),
             "You will not be able to play on most servers! We highly recommend signing in with \
              Microsoft."
                 .into(),
             None,
         ),
-        Step::Talking(message) => ("Set up Starling", message.clone(), None),
-        Step::AccountForm => ("Set up Starling", String::new(), None),
+        Step::Talking(message) => ("Set up Time Launcher".into(), message.clone(), None),
+        Step::AccountForm => ("Set up Time Launcher".into(), String::new(), None),
         Step::Code { link, .. } => (
-            "Sign in with Microsoft",
+            "Sign in with Microsoft".into(),
             format!("On {link}, enter this code:"),
             Some(tr("waiting_browser")),
         ),
         Step::Download([files, files_total, bytes, bytes_total]) => (
-            "Downloading the game",
+            "Downloading the game".into(),
             "From Mojang's servers, checked file by file.".into(),
             Some(if *bytes_total > 0 {
                 format!(
@@ -341,22 +357,22 @@ fn texts(step: &Step) -> (&'static str, String, Option<String>) {
             }),
         ),
         Step::Java(done, total) => (
-            "Preparing the game",
+            "Preparing the game".into(),
             "Downloading Java, which prepares the game files.".into(),
             (*total > 0).then(|| format!("{} of {} MB", mb(*done), mb(*total))),
         ),
-        Step::Unpacking => ("Preparing the game", "Unpacking Java.".into(), None),
+        Step::Unpacking => ("Preparing the game".into(), "Unpacking Java.".into(), None),
         Step::Preparing(line) => (
-            "Preparing the game",
-            "This takes a few minutes. Keep Starling open.".into(),
+            "Preparing the game".into(),
+            "This takes a few minutes. Keep Time Launcher open.".into(),
             Some(line.clone()),
         ),
         Step::Done => (
-            "Starting Starling",
+            "Starting Time Launcher".into(),
             "The game files are ready.".into(),
             None,
         ),
-        Step::Failed(e) | Step::SignInFailed(e) => ("Something went wrong", e.clone(), None),
+        Step::Failed(e) | Step::SignInFailed(e) => ("Something went wrong".into(), e.clone(), None),
     }
 }
 
@@ -392,6 +408,10 @@ fn buttons(step: &Step) -> Vec<(String, Action)> {
             literal("Next", Action::HorizonDone),
             literal("Pick the folder again", Action::Horizon),
         ],
+        Step::ForkNotice => vec![
+            (tr_or("fork_notice.continue", "No, Continue"), Action::ContinueTimeLauncher),
+            (tr_or("fork_notice.starling", "I Want Starling"), Action::Starling),
+        ],
         Step::Start => vec![
             (tr("setup.microsoft"), Action::SignIn),
             (tr("setup.ely_title"), Action::Ely),
@@ -417,15 +437,15 @@ fn buttons(step: &Step) -> Vec<(String, Action)> {
             (tr("back"), Action::AccountBack),
             (tr("setup.offline_title"), Action::Offline),
         ],
-        step if waiting(step) => vec![
-            literal("Go fishing", Action::Fish),
-            literal("Settings", Action::Settings),
-        ],
+        step if waiting(step) => vec![literal("Go fishing", Action::Fish)],
         _ => Vec::new(),
     }
 }
 fn tr(key: &str) -> String {
     horizon_client::lang::get(&format!("starling.account.{key}"))
+}
+fn tr_or(key: &str, fallback: &str) -> String {
+    horizon_client::lang::get_or(&format!("starling.account.{key}"), fallback)
 }
 
 /// Words of `text` in lines no wider than `max` dp; a word wider than that (a path) is cut where
@@ -471,10 +491,6 @@ impl Loading {
         if self.setup.form.as_mut().is_some_and(Form::poll) {
             self.setup_action(Action::SubmitForm);
         }
-        if self.setup.offline_saved && matches!(accounts::state(), State::OfflineProfile(_)) {
-            self.setup.offline_saved = false;
-            accounts::download_files();
-        }
         // The fishing's sounds, on an output of its own: the game's sounds are not there yet.
         if self.audio.is_none() && self.setup.pond.get().is_some() {
             let mut audio = Audio::with_registry(
@@ -490,10 +506,6 @@ impl Loading {
             if let Some(audio) = &mut self.audio {
                 audio.play_samples(sound.samples(), fishing::RATE, 0.3);
             }
-        }
-        if !self.setup.resumed {
-            self.setup.resumed = true;
-            accounts::resume();
         }
         // The menus in the skin the app carries: their own resources are what is missing.
         if !self.setup.skinned {
@@ -518,6 +530,17 @@ impl Loading {
                 Ok(None) => {}
                 Err(_) => log::warn!("Horizon: the setup's skin load panicked"),
             }
+        }
+        if !self.setup.fork_notice_seen && accounts::files() == Files::Missing {
+            return;
+        }
+        if self.setup.offline_saved && matches!(accounts::state(), State::OfflineProfile(_)) {
+            self.setup.offline_saved = false;
+            accounts::download_files();
+        }
+        if !self.setup.resumed {
+            self.setup.resumed = true;
+            accounts::resume();
         }
         if preparer::stage() == Stage::Done {
             self.setup.prepared = true;
@@ -558,7 +581,7 @@ impl Loading {
         let mut ui = Ui::new(&gui.atlas, batch, (-1.0, -1.0));
         let (w, h) = (ui.w, ui.h);
         if let Some(form) = &self.setup.form {
-            ui.fill(0., 0., w, h, color::bg());
+            ui.fill(0., 0., w, h, color::with_alpha(color::bg(), 0.94));
             let mut drawn = [None; 5];
             #[cfg(target_os = "android")]
             let available_h =
@@ -587,7 +610,7 @@ impl Loading {
         if pond.is_some() {
             self.setup.fishing.draw_water(&mut ui, w, h, now);
         } else {
-            ui.fill(0.0, 0.0, w, h, color::bg());
+            ui.fill(0.0, 0.0, w, h, color::with_alpha(color::bg(), 0.94));
         }
         // Out fishing, the card only says how far it is; Back is in the corner.
         let actions = if pond.is_some() {
@@ -635,14 +658,9 @@ impl Loading {
         } else {
             ((w - card_w) / 2.0, ((h - card_h) / 2.0).max(8.0))
         };
-        let card = if pond.is_some() {
-            color::with_alpha(color::bg(), 0.88)
-        } else {
-            color::bg()
-        };
-        ui.rounded(x, y, card_w, card_h, 14.0, card);
+        ui.rounded(x, y, card_w, card_h, 14.0, color::panel());
         ui.border(x, y, card_w, card_h, 14.0, color::border());
-        ui.text(Face::Semibold, 18.0, x + pad, y + pad, color::text(), title);
+        ui.text(Face::Semibold, 18.0, x + pad, y + pad, color::text(), &title);
         let mut ty = y + pad + 26.0 + 12.0;
         for line in &lines {
             ui.text(Face::Regular, 14.0, x + pad, ty, color::MUTED, line);
@@ -979,7 +997,6 @@ impl Loading {
                 self.setup.fishing.release(Instant::now());
                 self.setup.fishing_open = false;
             }
-            Action::Settings => self.open_menu_options(horizon_client::options_ui::Page::Main),
             Action::Diagnostics => {
                 if let Some(form) = &mut self.setup.form {
                     form.hide();
@@ -989,6 +1006,13 @@ impl Loading {
                 #[cfg(not(target_os = "android"))]
                 self.open_menu_options(horizon_client::options_ui::Page::Diagnostics);
             }
+            Action::Starling => {
+                let url = "https://github.com/starling-client/starling/";
+                if !horizon_client::platform::open_link(url).unwrap_or(false) {
+                    log::warn!("Horizon: no browser opened {url}");
+                }
+            }
+            Action::ContinueTimeLauncher => self.setup.fork_notice_seen = true,
             Action::Retry => match (preparer::stage(), accounts::files()) {
                 (Stage::Failed(_) | Stage::Idle, Files::Ready) => {
                     preparer::start(self.vanilla_root.clone())
@@ -1016,6 +1040,24 @@ mod account_tests {
         assert!(actions.contains(&Action::Pick));
         assert_eq!(actions.len(), 4);
     }
+
+    #[test]
+    fn setup_wait_has_one_full_width_fishing_action() {
+        let actions = buttons(&Step::Download([1, 1, 1, 2]));
+        assert_eq!(actions.len(), 1);
+        assert!(matches!(actions[0].1, Action::Fish));
+    }
+
+    #[test]
+    fn fork_notice_offers_starling_and_continue_actions() {
+        let actions = buttons(&Step::ForkNotice);
+        assert_eq!(actions.len(), 2);
+        assert_eq!(actions[0].0, "No, Continue");
+        assert!(matches!(actions[0].1, Action::ContinueTimeLauncher));
+        assert_eq!(actions[1].0, "I Want Starling");
+        assert!(matches!(actions[1].1, Action::Starling));
+    }
+
     #[test]
     fn cancelled_setup_does_not_trap_a_saved_profile_in_talking() {
         let setup = Setup {

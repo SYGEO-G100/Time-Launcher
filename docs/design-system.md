@@ -22,7 +22,7 @@ almost nothing but type. What we take from it is its restraint rather than its c
 2. **Lists, not cards.** Content is a numbered list: a small mono index on the left (`01`,
    `02`…), the name large, a mono detail on the right, and a 1 px rule between rows. Versions,
    settings, worlds, servers, release notes and the parity table are all this one component.
-3. **One accent, used once.** Neutrals do the work. The violet marks the single main action on a
+3. **One accent, used once.** Neutrals do the work. Cyber blue marks the single main action on a
    screen (Play, Download), focus, links and progress; selection is shown in ink, not in colour.
 4. **Space instead of borders.** Generous margins (64 px on wide screens, 16 px on phones), no
    shadows, no gradients, no outlines around groups. A surface tint appears only under the
@@ -36,24 +36,24 @@ almost nothing but type. What we take from it is its restraint rather than its c
 
 ### Colour
 
-Cool, slightly blue neutrals in two appearances with the same restraint, and Horizon's violet.
+Cool blue neutrals in two appearances with the same restraint, and Horizon's cyber-blue accent.
 Every text colour passes WCAG AA (4.5:1) on every background it is used on; the tests in
 `horizon-theme` check each pair in both palettes.
 
 | Token        | Light     | Dark      | Use |
 |--------------|-----------|-----------|-----|
-| `page`       | `#fafafc` | `#0d0e13` | the background |
-| `plate_soft` | `#f3f3f8` | `#181a22` | hover plate, fields, segmented track, console |
-| `plate`      | `#ebecf4` | `#20222c` | pressed plate, switch off, the faint wordmark |
-| `surface`    | `#ffffff` | `#16181f` | dialogs and menus that sit above the page |
-| `rule`       | `#e2e3ea` | `#24262f` | 1 px rules between rows, tracks |
-| `ink`        | `#16181f` | `#ecedf3` | text, selection, slider fill, the inverted segment |
-| `ink_soft`   | `#3b3e49` | `#c5c7d1` | secondary text, values |
-| `muted`      | `#646875` | `#8b8f9c` | labels, descriptions, mono indices and details |
-| `accent`     | `#5b3fd6` | `#9a86ff` | the main action, links, focus, progress |
-| `on_accent`  | `#ffffff` | `#0d0e13` | text on the accent |
-| `danger`     | `#b4372a` | `#f07a68` | errors, the crash notice's dot |
-| `success`    | `#1d7a48` | `#45c27a` | "Matches vanilla", "Ready" |
+| `page`       | `#eaf5fb` | `#071321` | the background |
+| `plate_soft` | `#ddeef7` | `#0b263b` | hover plate, fields, segmented track, console |
+| `plate`      | `#cce4f2` | `#12344f` | pressed plate, switch off, the faint wordmark |
+| `surface`    | `#f5fbff` | `#0b1c2c` | dialogs and menus that sit above the page |
+| `rule`       | `#b6d7e8` | `#23445c` | 1 px rules between rows, tracks |
+| `ink`        | `#112a3a` | `#eaf6ff` | text, selection, slider fill, the inverted segment |
+| `ink_soft`   | `#294d64` | `#bedaf0` | secondary text, values |
+| `muted`      | `#46647a` | `#8fb1c9` | labels, descriptions, mono indices and details |
+| `accent`     | `#005f91` | `#1ab8ff` | the main action, links, focus, progress |
+| `on_accent`  | `#ffffff` | `#062235` | text on the accent |
+| `danger`     | `#a12c3a` | `#ff8a80` | errors, the crash notice's dot |
+| `success`    | `#176b45` | `#6ee7a8` | "Matches vanilla", "Ready" |
 
 The game's menus draw over the live title backdrop, always in the dark palette, with the page
 colour as a flat veil so text keeps its contrast whatever the world shows: `VEIL` (0.90) on
