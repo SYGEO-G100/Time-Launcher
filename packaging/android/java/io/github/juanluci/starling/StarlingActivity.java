@@ -55,6 +55,7 @@ import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.security.Key;
 import java.security.KeyStore;
 import javax.crypto.Cipher;
@@ -74,6 +75,7 @@ import javax.crypto.spec.GCMParameterSpec;
  * mouse's capture and the controllers' makers and motors.
  */
 public class StarlingActivity extends NativeActivity {
+    private static final long STARTUP_WATCHDOG_MILLIS = 10_000L;
     private static final int PICK_FILE = 1;
     /** Horizon Android's folder picked: its worlds and packs come over (HorizonImport). */
     private static final int PICK_HORIZON = 2;
@@ -156,6 +158,8 @@ public class StarlingActivity extends NativeActivity {
 
     /** The game has drawn: the window may show (firstFrame). */
     private volatile boolean drawn;
+    /** Exactly one of the first frame and the startup timeout may resolve this launch. */
+    private final AtomicBoolean startupResolved = new AtomicBoolean();
 
     /** Shared storage's Time Launcher folder when allowed, else null. Existing Starling folders
      *  remain in use so an upgrade does not abandon the player's files. */
@@ -200,6 +204,7 @@ public class StarlingActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         StartupRecovery.begin(this);
+        startStartupWatchdog();
         loadGame();
         // Before super.onCreate starts the game's thread, which reads it first thing.
         onStorage(sharedFolder(this));
@@ -208,9 +213,8 @@ public class StarlingActivity extends NativeActivity {
         clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         // As games do: watching, a controller or a benchmark can go minutes without a touch.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        // A NativeActivity's window counts as drawn at once, so the system's starting window (the
-        // app icon) went and the screen behind showed until the game's first frame: the window
-        // is held back until the game says it has drawn, or ten seconds at most.
+        // A NativeActivity's window counts as drawn at once, so hold the system's starting window
+        // until the game says it has drawn.
         final View decor = getWindow().getDecorView();
         decor.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
@@ -222,12 +226,6 @@ public class StarlingActivity extends NativeActivity {
                 return true;
             }
         });
-        decor.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                showFirstFrame();
-            }
-        }, 10000);
         if (Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams attributes = getWindow().getAttributes();
             attributes.layoutInDisplayCutoutMode =
@@ -259,6 +257,41 @@ public class StarlingActivity extends NativeActivity {
                     });
         }
         hideSystemBars();
+    }
+
+    /**
+     * A NativeActivity can leave the system splash over a black surface forever if its renderer
+     * never presents. Run outside the UI thread so this also covers a library load that stalls
+     * before NativeActivity's super.onCreate.
+     */
+    private void startStartupWatchdog() {
+        final Context app = getApplicationContext();
+        final int pid = android.os.Process.myPid();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(STARTUP_WATCHDOG_MILLIS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                if (!startupResolved.compareAndSet(false, true)) return;
+                android.util.Log.e("starling", "No first frame after startup timeout; opening diagnostics");
+                Intent recovery = new Intent(app, DiagnosticsActivity.class)
+                        .putExtra(StartupRecovery.RECOVERY, true)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    app.startActivity(recovery);
+                } catch (ActivityNotFoundException error) {
+                    android.util.Log.e("starling", "Could not open startup diagnostics", error);
+                    startupResolved.set(false);
+                    showFirstFrame();
+                    return;
+                }
+                android.os.Process.killProcess(pid);
+            }
+        }, "starling-startup-watchdog").start();
     }
 
     /**
@@ -543,6 +576,7 @@ public class StarlingActivity extends NativeActivity {
 
     /** The game drew its first frame: let the window show. */
     public void firstFrame() {
+        if (!startupResolved.compareAndSet(false, true)) return;
         StartupRecovery.shown(this);
         showFirstFrame();
     }

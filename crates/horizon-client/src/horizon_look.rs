@@ -1,4 +1,4 @@
-//! Horizon's look, given to the engine's extension points at startup (docs/layers.md): the
+//! Time Launcher's look, given to the engine's extension points at startup (docs/layers.md): the
 //! windows' icon and the colours, sizes and fonts of the menus vanilla doesn't have
 //! (`docs/design-system.md`).
 //! Its own module so it can leave the engine crate as a pure file move, for the official
@@ -6,21 +6,21 @@
 use horizon_client::menu_style::{Fonts, MenuStyle, OverlayColours, SettingsColours, Sizes};
 use horizon_theme as theme;
 
-/// Give the engine Horizon's look; call it once, before the first window opens.
+/// Give the engine Time Launcher's look; call it once, before the first window opens.
 pub(crate) fn give() {
-    horizon_client::window::set_icon_png(theme::ICON_PNG);
+    horizon_client::window::set_icon_png(theme::TIME_LAUNCHER_ICON_PNG);
     let (blocks, dark) = (theme::BLOCKS_DARK, theme::DARK);
     horizon_client::menu_style::install(MenuStyle {
         settings: SettingsColours {
-            page: blocks.page,
-            ink: blocks.ink,
-            ink_soft: blocks.ink_soft,
-            muted: blocks.muted,
-            outline: blocks.outline,
-            accent: blocks.accent,
-            face: blocks.face,
-            // The face's hover, lighter than `face`: the settings screen's own shade.
-            face_hover: 0x6a50e6,
+            page: dark.page,
+            ink: dark.ink,
+            ink_soft: dark.ink_soft,
+            muted: dark.muted,
+            outline: dark.rule,
+            accent: dark.accent,
+            // The settings buttons use white text, so keep their blue face dark enough for contrast.
+            face: 0x005f91,
+            face_hover: 0x006a96,
             success: blocks.success,
             warn: blocks.warn,
             danger: blocks.danger,
