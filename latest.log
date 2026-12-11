@@ -1,0 +1,41 @@
+16:09:58] [unnamed/INFO]: Horizon: the first movement packet 166 ms after the play phase began
+[16:09:58] [unnamed/INFO]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: Auto finds no profile to start from
+[16:09:58] [unnamed/INFO]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: option values Values { values: {}, caps: {"shadowDistance": 64.0, "shadowMapResolution": 512.0} }
+[16:09:59] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: block.properties: line 57: not a block name: =
+[16:09:59] [unnamed/INFO]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: mc_Entity for 7014 of 35723 block states in 53 ms
+[16:09:59] [unnamed/INFO]: Horizon: compact solid terrain on
+[16:09:59] [Shader pack/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: 2 programs did not load (gbuffers_textured gbuffers_basic); terrain draws with none, water with gbuffers_water, entities with gbuffers_textured, a composite pass that fell is skipped
+[16:09:59] [Shader pack/INFO]: shader pack: colortex buffers 0b11111111, with two textures 0b11111000
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: <horizon>:1: Entry point main at Vertex is invalid: Multiple bindings at location 5 are present
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: gbuffers_textured: skipped
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: <horizon>:1: Entry point main at Vertex is invalid: Multiple bindings at location 2 are present
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: gbuffers_basic: skipped
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: deferred: shader defaults or zero: isNether
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: terrain casts shadows with shadow
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: translucent terrain casts shadows with shadow
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: translucent terrain draws with gbuffers_water
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: the sky draw with gbuffers_skybasic
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: the sun and moon draw with gbuffers_skytextured
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: the block outline draws with gbuffers_basic
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: the hand draws with gbuffers_textured
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: translucent held items draw with gbuffers_hand_water
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: rain and snow draw with gbuffers_weather
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: entities draw with gbuffers_textured
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: block entities draw with gbuffers_textured
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: translucent entities draw with gbuffers_entities_translucent
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: particles draw with gbuffers_textured
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: entities cast shadows with shadow
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: block entities cast shadows with shadow
+[16:10:02] [unnamed/WARN]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: shadow map 512x512 over 64 blocks, sunPathRotation -40, shadowcolor buffers 0b1 (two textures: 0b0), shadowtex1
+[16:10:02] [unnamed/INFO]: shader pack Sildur's Vibrant Shaders v2.02 Extreme.zip: 18 programs (deferred deferred1 composite composite1 composite2 final gbuffers_water gbuffers_skybasic gbuffers_skytextured gbuffers_textured gbuffers_textured gbuffers_entities_translucent gbuffers_textured gbuffers_textured gbuffers_block_translucent gbuffers_weather gbuffers_weather (snow) gbuffers_textured) in 3213 ms
+[16:10:06] [Server thread/INFO]: Saving and pausing game...
+[16:10:11] [unnamed/INFO]: Horizon: 5487 ms between two ticks ended to the server
+[16:10:12] [unnamed/INFO]: Horizon: 6149 ms between two movement packets
+[16:10:18] [sound decoder/INFO]: [symphonia_format_ogg::demuxer] starting new physical stream
+[16:10:18] [sound decoder/INFO]: [symphonia_format_ogg::demuxer] selected vorbis mapper for stream with serial=0x5add74ad
+[16:10:19] [sound decoder/INFO]: [symphonia_format_ogg::demuxer] starting new physical stream
+[16:10:19] [sound decoder/INFO]: [symphonia_format_ogg::demuxer] selected vorbis mapper for stream with serial=0x1dabf1bc
+[16:10:19] [sound decoder/INFO]: [symphonia_format_ogg::demuxer] starting new physical stream
+[16:10:19] [sound decoder/INFO]: [symphonia_format_ogg::demuxer] selected vorbis mapper for stream with serial=0x2d71a8cd
+[16:10:21] [unnamed/INFO]: Horizon: saving the world, the game left the screen
+[16:10:21] [Save waiter/INFO]: Horizon: the world is saved (0.05 s)
