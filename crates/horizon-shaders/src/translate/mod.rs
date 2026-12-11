@@ -516,9 +516,10 @@ fn translate(
         private,
     } = varyings::assign(&v, &f, &mut errors);
 
+    let cutout_location = locations.len() as u32;
     let prepass_uv = gbuffers
         .filter(|g| g.prepass_uv)
-        .map(|_| locations.len() as u32);
+        .map(|_| cutout_location + u32::from(parts.is_some()));
 
     // Terrain's fade input is supplied without a pack declaration. Inject it only when
     // the renderer provides the actual value; other geometry and authored globals keep
@@ -543,7 +544,7 @@ fn translate(
             writeln!(
                 h,
                 "layout(location = {}) flat {direction} uint hz_cutout;",
-                locations.len()
+                cutout_location
             )
             .unwrap();
         }
@@ -2993,6 +2994,41 @@ in VertexData {{ {member} }} vIn;
         )
         .unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!(p.interface.prepass_uv, Some(16));
+    }
+
+    #[test]
+    fn terrain_prepass_uv_does_not_share_the_cutout_location() {
+        let vsh = "#version 120\nvoid main() { gl_Position = ftransform(); }\n";
+        let fsh = "#version 120\nvoid main() { gl_FragColor = vec4(1.0); }\n";
+        let pack = Pack::from_zip_bytes(
+            "P.zip",
+            zip(&[
+                ("shaders/gbuffers_terrain.vsh", vsh),
+                ("shaders/gbuffers_terrain.fsh", fsh),
+            ]),
+        )
+        .unwrap();
+        let m = Macros::standard();
+        let game = GbuffersInputs {
+            after: "    hz_prepass_uv = hz_MultiTexCoord0.xy;\n".into(),
+            prepass_uv: true,
+            parts: Some(Parts {
+                solid: "true".into(),
+                cutout_alpha_test: Some(AlphaTest {
+                    op: ">",
+                    reference: 0.5,
+                }),
+            }),
+            ..Default::default()
+        };
+        let p = translate_gbuffers(
+            &preprocess(&pack, "gbuffers_terrain.vsh", &m),
+            &preprocess(&pack, "gbuffers_terrain.fsh", &m),
+            Target::Buffers,
+            &game,
+        )
+        .unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(p.interface.prepass_uv, Some(1));
     }
 
     #[test]
