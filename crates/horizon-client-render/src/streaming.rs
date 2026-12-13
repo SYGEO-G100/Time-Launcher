@@ -38,6 +38,28 @@ pub struct ProtoSave {
     pub pos: (i32, i32),
     pub proto: Proto,
 }
+/// Chunk-space lead point for fast travel. Slow movement does not change the
+/// normal nearest-first order; fast movement favors a coarse point ahead.
+pub fn travel_priority_offset(vx: f64, vz: f64) -> (i32, i32) {
+    let speed_squared = vx * vx + vz * vz;
+    if !speed_squared.is_finite() || speed_squared < 0.35 * 0.35 {
+        return (0, 0);
+    }
+    let lead = if speed_squared >= 1.0 { 6 } else { 3 };
+    let (ax, az) = (vx.abs(), vz.abs());
+    let (dx, dz) = (
+        if vx < 0.0 { -1 } else { 1 },
+        if vz < 0.0 { -1 } else { 1 },
+    );
+    if ax > az * 2.0 {
+        (dx * lead, 0)
+    } else if az > ax * 2.0 {
+        (0, dz * lead)
+    } else {
+        let diagonal = lead * 3 / 4;
+        (dx * diagonal, dz * diagonal)
+    }
+}
 
 /// Borrowed, read-only generation state, before serialization on the save worker.
 /// Fields synthesized only by the encoder are not available through this view.
@@ -570,7 +592,7 @@ pub struct Streaming {
     decoration_order: DecorationOrder,
     order_area: Option<((i32, i32), i32)>,
     /// What the queued jobs' priorities were computed from (`requeue`): the
-    /// centre, the band, the extra areas, and the forced chunks.
+    /// centre, travel lead, band, extra areas, and forced chunks.
     queue_basis: forced_ring::Basis,
     finishing: FxHashSet<(i32, i32)>,
     decorates: bool,
@@ -602,6 +624,8 @@ pub struct Streaming {
     mesh_columns_scratch: Vec<((i32, i32), SectionMask)>,
     sequence: u64,
     pub center: (i32, i32),
+    /// Chunk offset used only to prioritize work ahead of fast movement.
+    ahead: (i32, i32),
     /// The view distance around `center`; below 0, no area there (a dedicated
     /// server nobody is on).
     pub radius: i32,
@@ -696,6 +720,7 @@ pub struct Streaming {
 struct GenerationScan {
     exhausted: bool,
     center: (i32, i32),
+    ahead: (i32, i32),
     radius: i32,
     extra: Vec<((i32, i32), i32)>,
     forced: HashSet<(i32, i32)>,
@@ -711,6 +736,7 @@ struct GenerationScan {
 impl GenerationScan {
     fn same_ranges(&self, ranges: &Ranges<'_>) -> bool {
         self.center == ranges.center
+            && self.ahead == ranges.ahead
             && self.radius == ranges.radius
             && self.extra == ranges.extra
             && self.forced == *ranges.forced
@@ -748,6 +774,7 @@ impl GenerationScan {
     fn remember(&mut self, ranges: Ranges<'_>, world: &World) {
         self.exhausted = true;
         self.center = ranges.center;
+        self.ahead = ranges.ahead;
         self.radius = ranges.radius;
         self.extra.clear();
         self.extra.extend_from_slice(ranges.extra);
@@ -866,6 +893,7 @@ impl GenerationScan {
             }
             let ranges = Ranges {
                 center: input.ranges.center,
+                ahead: input.ranges.ahead,
                 radius: input.ranges.radius,
                 extra: input.ranges.extra,
                 forced: input.ranges.forced,
@@ -1241,6 +1269,7 @@ impl Streaming {
             mesh_columns_scratch: Vec::new(),
             sequence: 0,
             center: (0, 0),
+            ahead: (0, 0),
             radius: 8,
             forced: HashSet::new(),
             commanded: HashSet::new(),
@@ -1432,9 +1461,9 @@ impl Streaming {
         self.jobs.notify();
     }
     /// Rank the queued jobs again when what their priorities were computed
-    /// from changed: the centre, the extra areas, the band, or the loading
-    /// screen (ring order, `Ranges::rings`, whose values are far above the
-    /// distances used after it). Vanilla's chunk task queue follows the
+    /// from changed: the centre, travel lead, extra areas, band, or the
+    /// loading screen (ring order, `Ranges::rings`, whose values are far above
+    /// the distances used after it). Vanilla's chunk task queue follows the
     /// current ticket levels in the same way. Without it, generation queued
     /// while the loading screen was up waited behind every job queued after
     /// it, and with it the decoration of the chunks around the player: at
@@ -2073,6 +2102,7 @@ impl Streaming {
             self.order_area = Some((self.center, self.radius));
             let ranges = Ranges {
                 center: self.center,
+                ahead: self.ahead,
                 radius: self.radius,
                 extra: &self.extra,
                 forced: &self.forced,
@@ -2242,6 +2272,7 @@ impl Streaming {
             self.waiting_area = area;
             let ranges = Ranges {
                 center: self.center,
+                ahead: self.ahead,
                 radius: self.radius,
                 extra: &self.extra,
                 forced: &self.forced,
@@ -2349,6 +2380,7 @@ impl Streaming {
         let input = GenerationInputs {
             ranges: Ranges {
                 center: self.center,
+                ahead: self.ahead,
                 radius: self.radius,
                 extra: &self.extra,
                 forced: &self.forced,
@@ -2487,6 +2519,7 @@ impl Streaming {
     fn ranges(&self) -> Ranges<'_> {
         Ranges {
             center: self.center,
+            ahead: self.ahead,
             radius: self.radius,
             extra: &self.extra,
             forced: &self.forced,
@@ -2494,6 +2527,11 @@ impl Streaming {
             forced_cover: self.forced_cover.as_ref().filter(|_| self.cover_current),
             band: self.band.as_ref(),
         }
+    }
+    /// Prefer work around a point ahead of the view without changing which
+    /// chunks are kept or drawn.
+    pub fn set_travel_lead(&mut self, ahead: (i32, i32)) {
+        self.ahead = (ahead.0.clamp(-8, 8), ahead.1.clamp(-8, 8));
     }
     fn near_finished(&self, x: i32, z: i32, reach: i32) -> bool {
         self.ranges().near_finished(x, z, reach)
@@ -2933,6 +2971,7 @@ const FORCED_TERRAIN_RING: i32 = 4;
 /// The areas kept loaded: circles around the player and `extra`, and forced chunks.
 struct Ranges<'a> {
     center: (i32, i32),
+    ahead: (i32, i32),
     radius: i32,
     extra: &'a [((i32, i32), i32)],
     forced: &'a HashSet<(i32, i32)>,
@@ -3227,17 +3266,21 @@ impl Ranges<'_> {
         }
     }
     fn player_distance(&self, x: i32, z: i32) -> i64 {
+        let center = (
+            self.center.0.saturating_add(self.ahead.0),
+            self.center.1.saturating_add(self.ahead.1),
+        );
         let d = |c: (i32, i32)| {
             let (dx, dz) = (i64::from(x - c.0), i64::from(z - c.1));
             dx * dx + dz * dz
         };
         if let Some(cover) = self.cover {
-            return d(self.center).min(cover.nearest_sq(x, z));
+            return d(center).min(cover.nearest_sq(x, z));
         }
         self.extra
             .iter()
             .map(|(c, _)| d(*c))
-            .fold(d(self.center), i64::min)
+            .fold(d(center), i64::min)
     }
 
     /// How far past the view distance chunks are generated, and how far around
@@ -3553,6 +3596,34 @@ fn checkout_protos(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn travel_priority_leads_only_at_fast_horizontal_speeds() {
+        assert_eq!(travel_priority_offset(0.2, 0.0), (0, 0));
+        assert_eq!(travel_priority_offset(0.5, 0.0), (3, 0));
+        assert_eq!(travel_priority_offset(0.0, -1.0), (0, -6));
+        assert_eq!(travel_priority_offset(1.0, 1.0), (4, 4));
+        assert_eq!(travel_priority_offset(f64::NAN, 1.0), (0, 0));
+    }
+
+    #[test]
+    fn ahead_priority_does_not_change_the_loaded_area() {
+        let forced = HashSet::new();
+        let ranges = Ranges {
+            center: (0, 0),
+            ahead: (0, 4),
+            radius: 8,
+            extra: &[],
+            forced: &forced,
+            cover: None,
+            forced_cover: None,
+            band: None,
+        };
+        assert_eq!(ranges.priority(0, 4), 0);
+        assert_eq!(ranges.priority(0, -4), 64);
+        assert!(ranges.in_range(0, 8, 0));
+        assert!(!ranges.in_range(0, 9, 0));
+    }
 
     /// The queue hands out the wanted chunks in the order the full sort did
     /// (every chunk measured, sorted by distance, the new ones ranked in that
@@ -4016,6 +4087,7 @@ mod tests {
         let forced = HashSet::new();
         let ranges = |center| Ranges {
             center,
+            ahead: (0, 0),
             radius: 32,
             extra: &[],
             forced: &forced,
@@ -4256,6 +4328,7 @@ mod tests {
             GenerationInputs {
                 ranges: Ranges {
                     center: self.center,
+                    ahead: (0, 0),
                     radius: self.radius,
                     extra: &self.extra,
                     forced: &self.forced,
@@ -4639,6 +4712,7 @@ mod tests {
             for radius in 2..=32 {
                 let r = Ranges {
                     center: (5, -7),
+                    ahead: (0, 0),
                     radius,
                     extra: &[],
                     forced: &forced,
@@ -4696,6 +4770,7 @@ mod tests {
             for radius in 2..=32 {
                 let r = Ranges {
                     center: (5, -7),
+                    ahead: (0, 0),
                     radius,
                     extra: &[((radius * 2 + 9, 3), 4)],
                     forced: &forced,
@@ -4733,6 +4808,7 @@ mod tests {
         let extra = [((5, -3), -1)];
         let r = Ranges {
             center: (5, -3),
+            ahead: (0, 0),
             radius: -1,
             extra: &extra,
             forced: &forced,
@@ -4767,6 +4843,7 @@ mod tests {
             let r = Ranges {
                 // The window's own area, far away.
                 center: (-400, 300),
+                ahead: (0, 0),
                 radius: 2,
                 extra: &extra,
                 forced: &forced,
@@ -4822,6 +4899,7 @@ mod tests {
         let r = Ranges {
             // The player's own area, far away.
             center: (-400, 300),
+            ahead: (0, 0),
             radius: 2,
             extra: &[],
             forced: &forced,
@@ -4963,6 +5041,7 @@ mod cover_tests {
             let cover = ExtraCover::new(&extra).expect("a grid");
             let ranges = |cover| Ranges {
                 center: (3, -2),
+                ahead: (0, 0),
                 radius: 10,
                 extra: &extra,
                 forced: &forced,
@@ -5007,6 +5086,7 @@ mod cover_tests {
             let cover = ExtraCover::new(&extra).expect("buckets");
             let ranges = |cover| Ranges {
                 center: (3, -2),
+                ahead: (0, 0),
                 radius: 10,
                 extra: &extra,
                 forced: &forced,
@@ -5083,6 +5163,7 @@ mod cover_tests {
             let cover = ExtraCover::new(&extra).unwrap();
             let ranges = |cover| Ranges {
                 center: (0, 0),
+                ahead: (0, 0),
                 radius: 10,
                 extra: &extra,
                 forced: &forced,

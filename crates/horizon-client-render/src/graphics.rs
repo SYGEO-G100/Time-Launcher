@@ -775,6 +775,7 @@ pub fn lod_capped(info: &wgpu::AdapterInfo) -> bool {
 /// `INTEGRATED_LOD_DISTANCE` at Mobile far detail, whose far terrain costs a fraction of Full's
 /// (on a Snapdragon 8 Gen 2 at LOD distance 128: 3 ms of GPU a frame against 14).
 pub const INTEGRATED_MOBILE_LOD_DISTANCE: u32 = 256;
+pub const MAX_LOD_START_DISTANCE: u32 = 32;
 /// A LOD distance as far terrain uses it on this adapter, at `far_detail`.
 pub fn lod_distance_capped(distance: u32, info: &wgpu::AdapterInfo, far_detail: FarDetail) -> u32 {
     let distance = distance.min(crate::lod::MAX_CHUNKS);
@@ -785,6 +786,21 @@ pub fn lod_distance_capped(distance: u32, info: &wgpu::AdapterInfo, far_detail: 
     } else {
         distance.min(INTEGRATED_LOD_DISTANCE)
     }
+}
+/// The finest LOD boundary and extent, keeping the legacy plan when `start_distance` is Off.
+pub fn lod_plan_settings(
+    lod_distance: u32,
+    full_detail_distance: i32,
+    render_distance: i32,
+    start_distance: u32,
+) -> (i32, u32) {
+    if start_distance == 0 {
+        return (full_detail_distance, lod_distance);
+    }
+    (
+        full_detail_distance.min(start_distance.min(MAX_LOD_START_DISTANCE) as i32),
+        lod_distance.max(render_distance.max(0) as u32),
+    )
 }
 impl Graphics {
     /// `lod_distance` as far terrain uses it on this adapter.
@@ -837,6 +853,8 @@ pub struct Graphics {
     pub preset: Preset,
     /// Distant surface terrain range, in chunks; 0 disables LODs.
     pub lod_distance: u32,
+    /// Radius where LOD terrain starts replacing full sections; 0 preserves the render distance.
+    pub lod_start_distance: u32,
     /// How finely far terrain is drawn; Full unless the player picks Reduced.
     pub far_detail: FarDetail,
     /// Far terrain from servers' BlueMap web maps; no server has one unless
@@ -878,6 +896,8 @@ pub struct Graphics {
     pub cache_copper_golem_statues: bool,
     /// Meshed sections uploaded per frame; 0 uploads all that are ready.
     pub chunk_updates: u32,
+    /// Prioritize chunk work ahead of fast movement.
+    pub fast_chunk_loading: bool,
     /// Section mesh bytes uploaded per frame, in KiB; 0 is unlimited.
     pub upload_budget_kib: u32,
     /// The block textures' video memory (their top mip level), in MiB; 0 leaves it to
@@ -1017,6 +1037,7 @@ impl Default for Graphics {
         Self {
             preset: Preset::Custom,
             lod_distance: 0,
+            lod_start_distance: 0,
             far_detail: FarDetail::Full,
             blue_map: crate::bluemap::Settings::default(),
             cave_culling: true,
@@ -1035,6 +1056,7 @@ impl Default for Graphics {
             cache_banners: false,
             cache_copper_golem_statues: false,
             chunk_updates: 0,
+            fast_chunk_loading: false,
             upload_budget_kib: 0,
             texture_budget_mib: 0,
             sky: true,
@@ -1179,6 +1201,9 @@ impl Graphics {
                 "lodDistance" => {
                     g.lod_distance = number(g.lod_distance).min(crate::lod::MAX_CHUNKS)
                 }
+                "lodStartDistance" => {
+                    g.lod_start_distance = number(g.lod_start_distance).min(MAX_LOD_START_DISTANCE)
+                }
                 "farDetail" => g.far_detail = FarDetail::parse(value),
                 "blueMapRadius" => {
                     if let Some(radius) = crate::bluemap::Settings::parse_radius(value) {
@@ -1220,6 +1245,7 @@ impl Graphics {
                     g.cache_copper_golem_statues = flag(g.cache_copper_golem_statues)
                 }
                 "chunkUpdates" => g.chunk_updates = number(g.chunk_updates).min(512),
+                "fastChunkLoading" => g.fast_chunk_loading = flag(g.fast_chunk_loading),
                 "uploadBudgetKiB" => g.upload_budget_kib = number(g.upload_budget_kib).min(65536),
                 "textureBudgetMiB" => {
                     g.texture_budget_mib = number(g.texture_budget_mib).min(16384);
@@ -1301,9 +1327,10 @@ impl Graphics {
     }
     pub fn serialize(&self) -> String {
         let mut text = format!(
-            "preset:{}\nlodDistance:{}\nfarDetail:{}\ncaveCulling:{}\nentityCulling:{}\nentityCullingPrecheck:{}\nparticleCulling:{}\nleafCulling:{}\nopaqueIce:{}\nblockEntityCacheShulkerBoxes:{}\nblockEntityCacheSigns:{}\nblockEntityCacheDecoratedPots:{}\nblockEntityCacheBells:{}\nblockEntityCacheChests:{}\nblockEntityCacheBanners:{}\nblockEntityCacheCopperGolemStatues:{}\nchunkUpdates:{}\nuploadBudgetKiB:{}\ntextureBudgetMiB:{}\nsky:{}\nfog:{}\nweather:{}\nanimatedTextures:{}\nditherCutoutMips:{}\npresentMode:{}\nframePacing:{}\nworkers:{}\noverlay:{}\nresolutionScale:{}\ndynamicResolution:{}\ntargetFps:{}\nfxaa:{}\ntaa:{}\nupscaling:{}\nupscalingSharpness:{}\nscreenshotQuality:{}\nframeGeneration:{}\nhdr:{}\nhdrPaperWhite:{}\nhdrPeak:{}\nhdrBlackLevel:{}\nhdrUiNits:{}\nhdrLighting:{}\nbatteryMode:{}\nshadowCache:{}\ngraphicsApi:{}\npickedShaderPack:{}\nshadersProfile:{}\nbatchTranslucent:{}\nhdrSmoothGradients:{}\ngpuCulling:{}\nparallelTick:{}\n",
+            "preset:{}\nlodDistance:{}\nlodStartDistance:{}\nfarDetail:{}\ncaveCulling:{}\nentityCulling:{}\nentityCullingPrecheck:{}\nparticleCulling:{}\nleafCulling:{}\nopaqueIce:{}\nblockEntityCacheShulkerBoxes:{}\nblockEntityCacheSigns:{}\nblockEntityCacheDecoratedPots:{}\nblockEntityCacheBells:{}\nblockEntityCacheChests:{}\nblockEntityCacheBanners:{}\nblockEntityCacheCopperGolemStatues:{}\nchunkUpdates:{}\nfastChunkLoading:{}\nuploadBudgetKiB:{}\ntextureBudgetMiB:{}\nsky:{}\nfog:{}\nweather:{}\nanimatedTextures:{}\nditherCutoutMips:{}\npresentMode:{}\nframePacing:{}\nworkers:{}\noverlay:{}\nresolutionScale:{}\ndynamicResolution:{}\ntargetFps:{}\nfxaa:{}\ntaa:{}\nupscaling:{}\nupscalingSharpness:{}\nscreenshotQuality:{}\nframeGeneration:{}\nhdr:{}\nhdrPaperWhite:{}\nhdrPeak:{}\nhdrBlackLevel:{}\nhdrUiNits:{}\nhdrLighting:{}\nbatteryMode:{}\nshadowCache:{}\ngraphicsApi:{}\npickedShaderPack:{}\nshadersProfile:{}\nbatchTranslucent:{}\nhdrSmoothGradients:{}\ngpuCulling:{}\nparallelTick:{}\n",
             self.preset.name(),
             self.lod_distance,
+            self.lod_start_distance,
             self.far_detail.name(),
             bool_text(self.cave_culling),
             self.entity_culling.name(),
@@ -1319,6 +1346,7 @@ impl Graphics {
             bool_text(self.cache_banners),
             bool_text(self.cache_copper_golem_statues),
             self.chunk_updates,
+            bool_text(self.fast_chunk_loading),
             self.upload_budget_kib,
             self.texture_budget_mib,
             bool_text(self.sky),
@@ -1740,6 +1768,7 @@ mod tests {
         let g = Graphics {
             preset: Preset::Balanced,
             lod_distance: 256,
+            lod_start_distance: 8,
             far_detail: FarDetail::Reduced,
             blue_map: crate::bluemap::Settings {
                 radius: 40,
@@ -1762,6 +1791,7 @@ mod tests {
             cache_banners: true,
             cache_copper_golem_statues: true,
             chunk_updates: 12,
+            fast_chunk_loading: true,
             upload_budget_kib: 4096,
             texture_budget_mib: 1536,
             sky: false,
@@ -2106,6 +2136,57 @@ mod tests {
         );
         assert_eq!(Graphics::parse("lodDistance:-1\n").lod_distance, 0);
         assert_eq!(Graphics::parse("lodDistance:invalid\n").lod_distance, 0);
+    }
+
+    #[test]
+    fn lod_start_distance_is_opt_in_and_bounded() {
+        assert_eq!(Graphics::default().lod_start_distance, 0);
+        for distance in [0, 4, 6, 8, 10, 12, 16, 24, 32] {
+            let g = Graphics::parse(&format!("lodStartDistance:{distance}\n"));
+            assert_eq!(g.lod_start_distance, distance);
+            assert_eq!(
+                Graphics::parse(&g.serialize()).lod_start_distance,
+                distance
+            );
+        }
+        assert_eq!(
+            Graphics::parse("lodStartDistance:999\n").lod_start_distance,
+            32
+        );
+        assert_eq!(
+            Graphics::parse("lodStartDistance:-1\n").lod_start_distance,
+            0
+        );
+        assert_eq!(
+            Graphics::parse("lodStartDistance:invalid\n").lod_start_distance,
+            0
+        );
+    }
+
+    #[test]
+    fn lod_start_distance_changes_only_the_enabled_plan() {
+        assert_eq!(lod_plan_settings(128, 16, 16, 0), (16, 128));
+        assert_eq!(lod_plan_settings(0, 16, 16, 0), (16, 0));
+        assert_eq!(lod_plan_settings(128, 16, 16, 8), (8, 128));
+        assert_eq!(lod_plan_settings(0, 16, 16, 8), (8, 16));
+        assert_eq!(lod_plan_settings(128, 6, 16, 8), (6, 128));
+        assert_eq!(
+            lod_plan_settings(128, 40, 16, u32::MAX),
+            (MAX_LOD_START_DISTANCE as i32, 128)
+        );
+    }
+
+    #[test]
+    fn fast_chunk_loading_is_opt_in_and_persists() {
+        assert!(!Graphics::default().fast_chunk_loading);
+        assert!(Graphics::parse("fastChunkLoading:true\n").fast_chunk_loading);
+        assert!(!Graphics::parse("fastChunkLoading:false\n").fast_chunk_loading);
+        assert!(!Graphics::parse("fastChunkLoading:invalid\n").fast_chunk_loading);
+        let g = Graphics {
+            fast_chunk_loading: true,
+            ..Graphics::default()
+        };
+        assert_eq!(Graphics::parse(&g.serialize()), g);
     }
 
     #[test]

@@ -167,6 +167,7 @@ mod tests {
             let ranges = |forced_cover| Ranges {
                 // The player's circle far away: only the forced chunks answer.
                 center: (10_000, 10_000),
+                ahead: (0, 0),
                 radius: 2,
                 extra: &[],
                 forced: &forced,
@@ -249,6 +250,7 @@ mod tests {
                 assert_eq!(made.near.is_some(), forced.len() <= m);
                 let ranges = |forced_cover| Ranges {
                     center: (10_000_000, 10_000_000),
+                    ahead: (0, 0),
                     radius: 2,
                     extra: &[],
                     forced: &forced,
@@ -324,6 +326,7 @@ mod tests {
                 let made = cover.as_ref().unwrap();
                 let ranges = |forced_cover| Ranges {
                     center: (10_000_000, 10_000_000),
+                    ahead: (0, 0),
                     radius: 2,
                     extra: &[],
                     forced: &forced,

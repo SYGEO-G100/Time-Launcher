@@ -185,6 +185,14 @@ impl Game<'_> {
                 (p.position.x.floor() as i32) >> 4,
                 (p.position.z.floor() as i32) >> 4,
             );
+            let ahead = if self.settings.horizon.fast_chunk_loading {
+                horizon_client::streaming::travel_priority_offset(p.velocity.x, p.velocity.z)
+            } else {
+                (0, 0)
+            };
+            self.streaming.set_travel_lead(ahead);
+        } else {
+            self.streaming.set_travel_lead((0, 0));
         }
         horizon_client::spans::time("tick_pregen", || self.tick_pregen());
         // A headless game has nothing to draw sections with: like a server's, they aren't
@@ -405,6 +413,15 @@ impl Game<'_> {
                     &renderer.info,
                     self.settings.horizon.far_detail,
                 );
+                let full_detail = self.remote.as_ref().map_or(self.streaming.radius, |r| {
+                    self.streaming.radius.min(r.sent_radius())
+                });
+                let (detail, lod_distance) = horizon_client::graphics::lod_plan_settings(
+                    lod_distance,
+                    full_detail,
+                    self.streaming.radius,
+                    self.settings.horizon.lod_start_distance,
+                );
                 lod.set_near_loading(self.streaming.terrain_loading());
                 lod.set_far_coarseness(far_coarseness);
                 // The covered columns change only with the complete ones and
@@ -413,6 +430,7 @@ impl Game<'_> {
                     renderer.lod_detail_revision(),
                     self.streaming.center,
                     self.streaming.radius,
+                    detail,
                 );
                 let covered = (self.lod_covered_at != Some(at)).then(|| {
                     self.lod_covered_at = Some(at);
@@ -420,7 +438,12 @@ impl Game<'_> {
                         renderer
                             .lod_detail_columns()
                             .filter(|&(x, z)| {
-                                horizon_client::streaming::in_view_distance(at.1, at.2, x, z)
+                                horizon_client::streaming::in_view_distance(
+                                    at.1,
+                                    at.3.max(0),
+                                    x,
+                                    z,
+                                )
                             })
                             .collect()
                     })
@@ -429,9 +452,6 @@ impl Game<'_> {
                 // ends: on a server, where it stops sending chunks, often well
                 // inside the render distance. Thousands of chunk-sized tiles
                 // between the two filled in long after the coarser ones.
-                let detail = self.remote.as_ref().map_or(self.streaming.radius, |r| {
-                    self.streaming.radius.min(r.sent_radius())
-                });
                 let camera = [player.position.x, player.position.y, player.position.z];
                 let meshes = horizon_client::spans::time("lod_update", || {
                     lod.update(camera, detail, lod_distance, covered, lod_aim)

@@ -70,6 +70,7 @@ impl Page {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum H {
     Preset,
+    LodStartDistance,
     LodDistance,
     FarDetail,
     BlueMapAutoDetect,
@@ -89,6 +90,7 @@ pub enum H {
     CacheBanners,
     CacheCopperGolemStatues,
     ChunkUpdates,
+    FastChunkLoading,
     UploadBudget,
     Sky,
     Fog,
@@ -197,6 +199,11 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                             Opt::RenderDistance,
                             High,
                             "Full-detail terrain range. LOD Distance can extend local worlds farther.",
+                        ),
+                        h(
+                            H::LodStartDistance,
+                            Medium,
+                            "Starts replacing full terrain sections with LOD inside Render Distance. Off preserves the existing range.",
                         ),
                         h(
                             H::LodDistance,
@@ -423,6 +430,11 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                             H::ChunkUpdates,
                             Low,
                             "Meshed sections uploaded per frame. Lower is smoother while loading.",
+                        ),
+                        h(
+                            H::FastChunkLoading,
+                            Low,
+                            "While moving quickly, prioritize chunk preparation ahead of you; chunks behind may finish later.",
                         ),
                         h(
                             H::UploadBudget,
@@ -699,6 +711,18 @@ const LOD_STEPS: [u32; 24] = [
     2097152,
     crate::lod::MAX_CHUNKS,
 ];
+/// Optional radii, in chunks, at which LOD starts within the render distance.
+const LOD_START_STEPS: [u32; 9] = [
+    0,
+    4,
+    6,
+    8,
+    10,
+    12,
+    16,
+    24,
+    crate::graphics::MAX_LOD_START_DISTANCE,
+];
 
 /// `out`: the output of the renderer the settings are shown for, with what its display reports.
 fn setup(s: &Settings, out: &EffectiveOutput) -> Setup {
@@ -817,6 +841,13 @@ impl H {
                     .unwrap_or(LOD_STEPS.len() - 1);
                 Some(i as f32 / (LOD_STEPS.len() - 1) as f32)
             }
+            H::LodStartDistance => {
+                let i = LOD_START_STEPS
+                    .iter()
+                    .position(|&d| d >= g.lod_start_distance)
+                    .unwrap_or(LOD_START_STEPS.len() - 1);
+                Some(i as f32 / (LOD_START_STEPS.len() - 1) as f32)
+            }
             H::Workers => Some(g.workers as f32 / max_workers() as f32),
             H::ResolutionScale => Some((g.resolution_scale as f32 - 25.0) / 175.0),
             H::TargetFps => Some((g.target_fps as f32 - 30.0) / 210.0),
@@ -838,6 +869,7 @@ impl H {
             H::ChunkUpdates => Some(64),
             H::EntityCullingPrecheck => Some(32),
             H::UploadBudget => Some((UPLOAD_STEPS.len() - 1) as u32),
+            H::LodStartDistance => Some((LOD_START_STEPS.len() - 1) as u32),
             H::Workers => Some(max_workers()),
             H::ResolutionScale => Some(35),
             H::TargetFps => Some(42),
@@ -866,6 +898,10 @@ impl H {
         let g = &s.horizon;
         match self {
             H::Preset => labelled("Time Launcher Preset", g.preset.label()),
+            H::LodStartDistance => match g.lod_start_distance {
+                0 => labelled("LOD Start Distance", "Off"),
+                n => labelled("LOD Start Distance", lang::tr("%s chunks", &[&n])),
+            },
             H::LodDistance => match g.lod_distance {
                 0 => labelled("LOD Distance", "Off"),
                 n => labelled("LOD Distance", lang::tr("%s chunks", &[&n])),
@@ -913,6 +949,9 @@ impl H {
                 0 => labelled("Chunk Updates", "Unlimited"),
                 n => labelled("Chunk Updates", lang::tr("%s per frame", &[&n])),
             },
+            H::FastChunkLoading => {
+                labelled("Fast Travel Chunk Loading", on_off(g.fast_chunk_loading))
+            }
             H::UploadBudget => match g.upload_budget_kib {
                 0 => labelled("Upload Budget", "Unlimited"),
                 k if k >= 1024 => {
@@ -1003,6 +1042,10 @@ impl H {
                 g.upload_budget_kib =
                     UPLOAD_STEPS[(v * (UPLOAD_STEPS.len() - 1) as f32).round() as usize]
             }
+            H::LodStartDistance => {
+                g.lod_start_distance =
+                    LOD_START_STEPS[(v * (LOD_START_STEPS.len() - 1) as f32).round() as usize]
+            }
             H::LodDistance => {
                 g.lod_distance = LOD_STEPS[(v * (LOD_STEPS.len() - 1) as f32).round() as usize]
             }
@@ -1071,6 +1114,7 @@ impl H {
             H::CacheCopperGolemStatues => {
                 g.cache_copper_golem_statues = !g.cache_copper_golem_statues
             }
+            H::FastChunkLoading => g.fast_chunk_loading = !g.fast_chunk_loading,
             H::Sky => g.sky = !g.sky,
             H::Fog => g.fog = !g.fog,
             H::Weather => g.weather = !g.weather,
@@ -1222,6 +1266,7 @@ impl Item {
             Item::Horizon(H::CacheChests) => g.cache_chests,
             Item::Horizon(H::CacheBanners) => g.cache_banners,
             Item::Horizon(H::CacheCopperGolemStatues) => g.cache_copper_golem_statues,
+            Item::Horizon(H::FastChunkLoading) => g.fast_chunk_loading,
             Item::Horizon(H::Sky) => g.sky,
             Item::Horizon(H::Fog) => g.fog,
             Item::Horizon(H::Weather) => g.weather,
@@ -2036,6 +2081,8 @@ mod tests {
         key(&mut ui, &mut s, K::Space);
         assert!(!ui.changes_value());
         key(&mut ui, &mut s, K::ArrowDown);
+        assert_eq!(ui.focused_row(), Some(Item::Horizon(H::FastChunkLoading)));
+        key(&mut ui, &mut s, K::ArrowDown);
         assert_eq!(ui.focused_row(), Some(Item::Horizon(H::UploadBudget)));
         // Enter presses a switch; Escape leaves.
         row(&mut ui, &s, Item::Horizon(H::Fog));
@@ -2136,6 +2183,11 @@ mod tests {
     #[test]
     fn rows_split_vanilla_labels_into_name_and_value() {
         let s = Settings::default();
+        let (name, value) = parts(Item::Horizon(H::LodStartDistance), &s, &NONE);
+        assert_eq!(
+            (name.as_str(), value.as_deref()),
+            ("LOD Start Distance", Some("Off"))
+        );
         let (name, value) = parts(Item::Horizon(H::LodDistance), &s, &NONE);
         assert_eq!(
             (name.as_str(), value.as_deref()),
@@ -2143,6 +2195,53 @@ mod tests {
         );
         let (name, value) = parts(Item::Horizon(H::HdrCalibrate), &s, &NONE);
         assert!(!name.is_empty() && value.is_none());
+    }
+
+    #[test]
+    fn fast_travel_chunk_loading_is_opt_in() {
+        let mut s = Settings::default();
+        let item = Item::Horizon(H::FastChunkLoading);
+        assert_eq!(item.switch(&s, &NONE), Some(false));
+        assert_eq!(
+            item.label(&s, &NONE).plain(),
+            "Fast Travel Chunk Loading: Off"
+        );
+        item.cycle(&mut s, false, [0, 0], &NONE);
+        assert_eq!(item.switch(&s, &NONE), Some(true));
+        assert_eq!(
+            item.label(&s, &NONE).plain(),
+            "Fast Travel Chunk Loading: On"
+        );
+    }
+
+    #[test]
+    fn lod_start_distance_slides_after_render_distance_without_changing_it() {
+        let mut s = Settings::default();
+        let item = Item::Horizon(H::LodStartDistance);
+        let near = s.render_distance;
+        assert_eq!(item.label(&s, &NONE).plain(), "LOD Start Distance: Off");
+        assert_eq!(item.slider(&s), Some(0.0));
+        let items: Vec<_> = items().into_iter().map(|(_, i)| i).collect();
+        let render = items
+            .iter()
+            .position(|i| *i == Item::Vanilla(Opt::RenderDistance))
+            .unwrap();
+        assert_eq!(items[render + 1], item);
+        assert_eq!(items[render + 2], Item::Horizon(H::LodDistance));
+        for (i, &distance) in LOD_START_STEPS.iter().enumerate() {
+            let at = i as f32 / (LOD_START_STEPS.len() - 1) as f32;
+            item.set_slider(&mut s, at, &NONE);
+            assert_eq!(s.horizon.lod_start_distance, distance);
+            assert_eq!(item.slider(&s), Some(at));
+            assert_eq!(s.render_distance, near);
+        }
+        item.set_slider(&mut s, 0.0, &NONE);
+        assert_eq!(s.horizon.lod_start_distance, 0);
+        item.set_slider(&mut s, 1.0, &NONE);
+        assert_eq!(s.horizon.lod_start_distance, 32);
+        assert_eq!(item.label(&s, &NONE).plain(), "LOD Start Distance: 32 chunks");
+        s.horizon.lod_start_distance = 9;
+        assert_eq!(item.slider(&s), Some(4.0 / 8.0));
     }
 
     #[test]
@@ -2157,8 +2256,7 @@ mod tests {
             .iter()
             .position(|i| *i == Item::Vanilla(Opt::RenderDistance))
             .unwrap();
-        assert_eq!(items[render + 1], item);
-        // Every stop is reachable and reads back as the same position.
+        assert_eq!(items[render + 2], item);
         for (i, &distance) in LOD_STEPS.iter().enumerate() {
             let at = i as f32 / (LOD_STEPS.len() - 1) as f32;
             item.set_slider(&mut s, at, &NONE);
@@ -2166,7 +2264,6 @@ mod tests {
             assert_eq!(item.slider(&s), Some(at));
             assert_eq!(s.render_distance, near);
         }
-        // The ends are off and the whole world, which the far terrain plans.
         item.set_slider(&mut s, 0.0, &NONE);
         assert_eq!(s.horizon.lod_distance, 0);
         item.set_slider(&mut s, 1.0, &NONE);
@@ -2178,14 +2275,11 @@ mod tests {
         item.set_slider(&mut s, 11.0 / 23.0, &NONE);
         assert_eq!(s.horizon.lod_distance, 1024);
         assert_eq!(item.label(&s, &NONE).plain(), "LOD Distance: 1024 chunks");
-        // The fine stops: a ring of far terrain just past a small render
-        // distance, which the doubling steps skipped (#9694).
         item.set_slider(&mut s, 1.0 / 23.0, &NONE);
         assert_eq!(s.horizon.lod_distance, 16);
         assert_eq!(item.label(&s, &NONE).plain(), "LOD Distance: 16 chunks");
         item.set_slider(&mut s, 2.0 / 23.0, &NONE);
         assert_eq!(s.horizon.lod_distance, 24);
-        // A distance between stops (from the file) sits on the next one.
         s.horizon.lod_distance = 3000;
         assert_eq!(item.slider(&s), Some(13.0 / 23.0));
         s.horizon.lod_distance = 12;

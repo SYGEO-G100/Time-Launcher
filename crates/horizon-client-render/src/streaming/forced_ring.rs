@@ -4,11 +4,11 @@ use std::collections::HashSet;
 
 type Chunks = HashSet<(i32, i32)>;
 
-/// What queued jobs were ranked from (`Streaming::requeue`): the centre, the
-/// band, the extra areas, and the forced chunks.
+/// What queued jobs were ranked from (`Streaming::requeue`): the centre, travel
+/// lead, band, extra areas, and forced chunks.
 #[derive(Default)]
 pub(super) struct Basis {
-    player: ((i32, i32), Option<Band>),
+    player: ((i32, i32), (i32, i32), Option<Band>),
     extra: Vec<((i32, i32), i32)>,
     forced: Chunks,
 }
@@ -16,9 +16,9 @@ pub(super) struct Basis {
 /// Whether the queued jobs' ranking is out of date; it is brought up to date.
 pub(super) fn basis_changed(s: &mut Streaming) -> bool {
     let b = &mut s.queue_basis;
-    let same = b.player == (s.center, s.band) && b.extra == s.extra && b.forced == s.forced;
+    let same = b.player == (s.center, s.ahead, s.band) && b.extra == s.extra && b.forced == s.forced;
     if !same {
-        b.player = (s.center, s.band);
+        b.player = (s.center, s.ahead, s.band);
         b.extra.clone_from(&s.extra);
         b.forced.clone_from(&s.forced);
     }
@@ -84,6 +84,7 @@ mod tests {
     fn a_forced_chunks_ring_is_ranked_around_it() {
         let ranges = |forced| Ranges {
             center: (0, 0),
+            ahead: (0, 0),
             radius: 2,
             extra: &[],
             forced,
@@ -162,6 +163,7 @@ mod tests {
         let first_after = |forced: &HashSet<(i32, i32)>| {
             let ranges = Ranges {
                 center: (0, 0),
+                ahead: (0, 0),
                 radius: 2,
                 extra: &[],
                 forced,

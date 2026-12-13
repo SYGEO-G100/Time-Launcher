@@ -73,16 +73,22 @@ spikes, not looked into yet.
   changes nothing plays at 60 even on a 144 Hz screen: the likely reason another Android fork was
   reported at 144 fps "with the same settings" against Starling's 60-70.
 
-## Ideas not tried, for the GPU at distance 16
+## Ideas not yet measured, for the GPU at distance 16
 
-1. **Far rings as LOD meshes**: the LOD tile meshes exist; drawing them for the outer chunks of the
-   render distance (say 9 to 16) instead of full sections would cut much of the ~6 ms of geometry.
-2. **Greedy meshing**: sprites are layers of a texture array sampled with `Repeat`, so coplanar
+1. **Far rings as LOD meshes**: an opt-in `LOD Start Distance` setting now draws LOD tiles beyond a
+   chosen radius, including inside the render distance. It is Off by default, preserving the existing
+   behavior. This has not been measured on the POCO F6 Pro; the expected geometry savings are still
+   unverified.
+2. **Fast-travel chunk priority**: the opt-in `Fast Travel Chunk Loading` setting ranks chunk
+   preparation ahead of fast movement without changing the loaded range. It does not change server
+   packet order; its tick-time cost and effect on the time before terrain appears still need
+   measurement.
+3. **Greedy meshing**: sprites are layers of a texture array sampled with `Repeat`, so coplanar
    neighbouring faces with the same texture, tint and light could merge into one quad (flat ground,
    water). Smooth lighting and AO limit where it applies.
-3. **A smaller vertex** (24 to ~16 bytes): positions section-local in 16 bits; shader packs read the
+4. **A smaller vertex** (24 to ~16 bytes): positions section-local in 16 bits; shader packs read the
    layout, so they need care.
-4. **The pixels**: whether the full-screen sky (`sky_along_ray` per pixel) or the water costs more
+5. **The pixels**: whether the full-screen sky (`sky_along_ray` per pixel) or the water costs more
    than it should; a lower default resolution on phones (Bedrock does that).
 
 ## What another Android fork does (Vasysik/horizon-android, MIT, read 2026-10-29)
