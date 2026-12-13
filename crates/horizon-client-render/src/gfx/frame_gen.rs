@@ -109,7 +109,9 @@ pub(super) fn offer(
     {
         return Offer::Unsupported;
     }
-    let supports = |format, usages, filterable| {
+    let supports = |format: wgpu::TextureFormat,
+                    usages: wgpu::TextureUsages,
+                    filterable: bool| {
         let features = adapter.get_texture_format_features(format);
         features.allowed_usages.contains(usages)
             && (!filterable
@@ -276,7 +278,7 @@ impl FrameGen {
             return Ok(());
         }
         let (gpu, motion) = checked(device, || {
-            let gpu = resize.then(|| {
+            let mut gpu = resize.then(|| {
                 let world = device
                     .create_texture(&wgpu::TextureDescriptor {
                         label: Some("Frame generation world"),
