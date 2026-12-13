@@ -367,6 +367,61 @@ impl Interpolation {
         }
     }
 
+    pub fn needs_prepare(
+        &self,
+        color_format: wgpu::TextureFormat,
+        render_size: [u32; 2],
+    ) -> bool {
+        self.previous.as_ref().is_none_or(|texture| {
+            let size = texture.size();
+            size.width != self.display[0]
+                || size.height != self.display[1]
+                || texture.format() != color_format
+        })
+            || self
+                .render
+                .as_ref()
+                .is_none_or(|targets| targets.size != render_size)
+    }
+
+    pub fn prepare(
+        &mut self,
+        device: &wgpu::Device,
+        color_format: wgpu::TextureFormat,
+        render_size: [u32; 2],
+    ) {
+        let previous_mismatch = self.previous.as_ref().is_none_or(|texture| {
+            let size = texture.size();
+            size.width != self.display[0]
+                || size.height != self.display[1]
+                || texture.format() != color_format
+        });
+        if previous_mismatch {
+            self.previous = Some(device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("Frame interpolation previous frame"),
+                size: wgpu::Extent3d {
+                    width: self.display[0],
+                    height: self.display[1],
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: color_format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            }));
+        }
+        if self
+            .render
+            .as_ref()
+            .is_none_or(|targets| targets.size != render_size)
+        {
+            self.render = None;
+            self.render = Some(RenderTargets::new(device, render_size));
+        }
+    }
+
     /// The frame halfway between the previous dispatch's `color` and this one's, into
     /// `output`. Keeps what it needs of this frame for the next dispatch.
     pub fn dispatch(

@@ -752,6 +752,39 @@ pub fn gpu_culling_offer() -> GpuCullingOffer {
         _ => GpuCullingOffer::Unsupported,
     }
 }
+
+/// Whether frame generation's compute and texture formats are supported by this renderer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameGenerationOffer {
+    Unsupported = 0,
+    Software = 1,
+    Failed = 2,
+    Offered = 3,
+}
+impl FrameGenerationOffer {
+    pub fn reason(self) -> Option<&'static str> {
+        match self {
+            Self::Unsupported => Some("Your GPU or graphics API doesn't support frame generation."),
+            Self::Software => Some("Not with software rendering, which runs it on the CPU."),
+            Self::Failed => Some("Frame generation could not initialize on this GPU."),
+            Self::Offered => None,
+        }
+    }
+}
+static FRAME_GENERATION_OFFER: std::sync::atomic::AtomicU8 =
+    std::sync::atomic::AtomicU8::new(FrameGenerationOffer::Unsupported as u8);
+pub fn offer_frame_generation(offer: FrameGenerationOffer) {
+    FRAME_GENERATION_OFFER.store(offer as u8, std::sync::atomic::Ordering::Relaxed);
+}
+pub fn frame_generation_offer() -> FrameGenerationOffer {
+    match FRAME_GENERATION_OFFER.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => FrameGenerationOffer::Software,
+        2 => FrameGenerationOffer::Failed,
+        3 => FrameGenerationOffer::Offered,
+        _ => FrameGenerationOffer::Unsupported,
+    }
+}
+
 /// Set once the graphics device was lost while GPU culling drew the frames (the game's
 /// `recover_device`): the renderers made after it don't offer it (`GpuCullingOffer::DeviceLost`),
 /// so a fault in its frames can't lose the device again after every recovery.
@@ -988,6 +1021,9 @@ pub struct Graphics {
     /// The picked `shaders/` pack's profile (`profile.<name>`): empty for
     /// `HORIZON_SHADER_PROFILE`'s, `default` for the pack's own defaults.
     pub shader_profile: String,
+    /// A user-selected shader pack being tried; if still set on the next start, the
+    /// previous start ended before the pack rendered successfully.
+    pub shader_pack_pending: Option<String>,
 }
 /// The profile that fits the pack to the device (`game/shader_packs.rs`): a phone's until the
 /// player picks another.
@@ -1092,6 +1128,7 @@ impl Default for Graphics {
             hdr_smooth_gradients: true,
             shader_pack: String::new(),
             shader_profile: String::new(),
+            shader_pack_pending: None,
         }
     }
 }
@@ -1112,6 +1149,15 @@ impl Graphics {
         let mut g: Self = fs::read_to_string(dir.join(FILE))
             .map(|t| Self::parse(&t))
             .unwrap_or_default();
+        if let Some(pending) = g.shader_pack_pending.take() {
+            if g.shader_pack == pending {
+                g.shader_pack.clear();
+                log::warn!(
+                    "the last start ended before shader pack {pending} rendered; it was turned off to let the game start"
+                );
+            }
+            g.save(dir);
+        }
         g.blue_map.servers = match fs::read_to_string(dir.join(crate::bluemap::SERVERS_FILE)) {
             Ok(text) => crate::bluemap::Settings::parse_servers(&text),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
@@ -1178,6 +1224,10 @@ impl Graphics {
                 .hdr_failed_start
                 .clone()
                 .filter(|_| self.hdr == before.hdr),
+            shader_pack_pending: self
+                .shader_pack_pending
+                .clone()
+                .filter(|pending| before.shader_pack.as_str() == pending.as_str()),
             ..before.clone()
         }
     }
@@ -1298,6 +1348,7 @@ impl Graphics {
                 "hdrSmoothGradients" => g.hdr_smooth_gradients = flag(g.hdr_smooth_gradients),
                 "graphicsApi" => g.api = GraphicsApi::from_name(value).unwrap_or_default(),
                 "pickedShaderPack" => g.shader_pack = value.to_owned(),
+                "shaderPackPending" => g.shader_pack_pending = Some(value.to_owned()),
                 // Starling's pick before it took this page's key (`off`: none).
                 "shaders" if g.shader_pack.is_empty() && value != "off" => {
                     g.shader_pack = value.to_owned()
@@ -1391,6 +1442,9 @@ impl Graphics {
             self.gpu_culling.key(),
             self.parallel_tick.name(),
         );
+        if let Some(pack) = &self.shader_pack_pending {
+            text += &format!("shaderPackPending:{pack}\n");
+        }
         if let Some(driver) = &self.hdr_failed_start {
             text += &format!("hdrFailedStart:{driver}\n");
         }
@@ -1695,6 +1749,35 @@ mod tests {
         dir
     }
 
+    #[test]
+    fn interrupted_shader_start_disables_only_the_pack_that_was_being_tried() {
+        let dir = scratch("shader-start-recovery");
+        Graphics {
+            shader_pack: "Heavy Pack".into(),
+            shader_profile: "HIGH".into(),
+            shader_pack_pending: Some("Heavy Pack".into()),
+            ..Graphics::default()
+        }
+        .save(&dir);
+
+        let recovered = Graphics::load(&dir);
+        assert!(recovered.shader_pack.is_empty());
+        assert_eq!(recovered.shader_profile, "HIGH");
+        assert_eq!(recovered.shader_pack_pending, None);
+        assert_eq!(Graphics::load(&dir), recovered);
+
+        Graphics {
+            shader_pack: "Different Pack".into(),
+            shader_pack_pending: Some("Heavy Pack".into()),
+            ..Graphics::default()
+        }
+        .save(&dir);
+        let changed = Graphics::load(&dir);
+        assert_eq!(changed.shader_pack, "Different Pack");
+        assert_eq!(changed.shader_pack_pending, None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     /// A start that finds the marker (HDR output took the last one down) keeps the mode the
     /// player chose and saves the driver the marker names; HDR Off saves nothing.
     #[test]
@@ -1829,6 +1912,7 @@ mod tests {
             hdr_smooth_gradients: false,
             shader_pack: "Golden Hour".into(),
             shader_profile: "LOW".into(),
+            shader_pack_pending: Some("Golden Hour".into()),
         };
         assert_eq!(Graphics::parse(&g.serialize()), g);
         // A legacy marker's hold, which names no driver, round-trips too; none writes no line.

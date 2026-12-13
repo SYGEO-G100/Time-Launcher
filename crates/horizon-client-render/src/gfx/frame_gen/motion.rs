@@ -102,6 +102,40 @@ impl ObjectMotion {
         self.tracked.clear();
     }
 
+    pub fn needs_target(&self, size: [u32; 2]) -> bool {
+        self.target.as_ref().is_none_or(|target| target.0 != size)
+    }
+
+    pub fn prepare_target(&mut self, device: &wgpu::Device, size: [u32; 2]) {
+        if self.needs_target(size) {
+            self.target = None;
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("Frame generation motion"),
+                size: wgpu::Extent3d {
+                    width: size[0],
+                    height: size[1],
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+            self.target = Some((size, texture.create_view(&Default::default())));
+        }
+    }
+
+    pub fn prepare_vertices(&mut self, device: &wgpu::Device) {
+        let bytes = std::mem::size_of_val(self.staged.as_slice()) as u64;
+        if bytes > self.vertices.size() {
+            self.vertices = vertex_buffer(device, bytes.next_power_of_two());
+        }
+    }
+
     /// Match this frame's `entities` (relative to `camera`) to last frame's by the ids
     /// `spans` gives their vertices (start, id; 0 for none, each up to the next start), and
     /// keep them for the next frame.
@@ -154,35 +188,12 @@ impl ObjectMotion {
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         depth: &wgpu::TextureView,
-        size: [u32; 2],
         jittered: Mat4,
         current: Mat4,
         previous: Mat4,
     ) -> wgpu::TextureView {
-        if self.target.as_ref().is_none_or(|t| t.0 != size) {
-            let texture = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("Frame generation motion"),
-                size: wgpu::Extent3d {
-                    width: size[0],
-                    height: size[1],
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: FORMAT,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::COPY_SRC,
-                view_formats: &[],
-            });
-            self.target = Some((size, texture.create_view(&Default::default())));
-        }
-        let target = self.target.as_ref().expect("made above").1.clone();
+        let target = self.target.as_ref().expect("prepared above").1.clone();
         let bytes: &[u8] = bytemuck::cast_slice(&self.staged);
-        if bytes.len() as u64 > self.vertices.size() {
-            self.vertices = vertex_buffer(device, (bytes.len() as u64).next_power_of_two());
-        }
         if !bytes.is_empty() {
             queue.write_buffer(&self.vertices, 0, bytes);
         }

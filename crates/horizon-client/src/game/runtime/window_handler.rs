@@ -199,6 +199,11 @@ impl Game<'_> {
     /// The loop ended: close the pads' output, save the world.
     pub(super) fn shut_down(&mut self) {
         if self.error.is_none()
+            && self.settings.horizon.shader_pack_pending.take().is_some()
+        {
+            self.settings.save(&Self::options_path());
+        }
+        if self.error.is_none()
             && let Some(renderer) = &mut self.renderer
         {
             renderer.drop_hdr_marker();

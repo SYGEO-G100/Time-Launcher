@@ -3073,6 +3073,7 @@ impl Renderer {
             }
             (config, Vec::new(), hdr_output)
         };
+        crate::graphics::offer_frame_generation(frame_gen::offer(&adapter, &device, &config));
         let offscreen = (surface.is_none() && !waits_for_window)
             .then(|| Self::offscreen_target(&device, &config));
         let wide_ok = draws_wide_frame(
@@ -7382,6 +7383,9 @@ impl Renderer {
     }
     /// Frame generation on or off (FSR 3.1's frame interpolation).
     pub fn set_frame_generation(&mut self, on: bool) {
+        let on = on
+            && crate::graphics::frame_generation_offer()
+                == crate::graphics::FrameGenerationOffer::Offered;
         if !on {
             self.frame_gen.stop();
         }
@@ -8404,7 +8408,7 @@ impl Renderer {
         // Frame generation: its present thread acquires and presents, this frame draws
         // into frames of its own. Not over menus that blur the frame, a shader pack's
         // own post passes, HDR (or the 16-bit frame it was started with) or the title screen.
-        let fg = self.frame_gen.on
+        let mut fg = self.frame_gen.on
             && !self.frame_gen.paused
             && self.hdr.is_none()
             && self.output.frame.format == self.config.format.remove_srgb_suffix()
@@ -8414,6 +8418,31 @@ impl Renderer {
             && self.native.as_ref().is_none_or(|n| n.post.is_none())
             && (self.surface.is_none()
                 || self.config.usage.contains(wgpu::TextureUsages::COPY_DST));
+        if fg {
+            let prepared = self
+                .frame_gen
+                .prepare(
+                    &self.device,
+                    &self.entity_atlas,
+                    &self.world_post,
+                    &self.config,
+                    self.world_post
+                        .taa_render_size([self.config.width, self.config.height]),
+                )
+                .and_then(|()| {
+                    self.frame_gen.track_entities(
+                        &self.device,
+                        frame.entities,
+                        frame.entity_motion,
+                        frame.camera,
+                    )
+                });
+            if let Err(error) = prepared {
+                log::error!("Frame generation disabled: {error}");
+                self.frame_gen.disable_after_failure();
+                fg = false;
+            }
+        }
         if !fg {
             self.frame_gen.stop();
         }
@@ -8433,7 +8462,7 @@ impl Renderer {
             })
             .flatten();
         // The present thread failed: this frame acquires as without frame generation.
-        let fg = fg_frames.is_some();
+        let mut fg = fg_frames.is_some();
         let mut fg_made = false;
         let acquired = if fg {
             None
@@ -9872,13 +9901,6 @@ impl Renderer {
         if fg {
             self.frame_gen
                 .halfway_hand(frame.hand, hand_view, &mut self.entity_batch.combined);
-            self.frame_gen.track_entities(
-                &self.device,
-                &self.entity_atlas,
-                frame.entities,
-                frame.entity_motion,
-                frame.camera,
-            );
         }
         let all_entities = &self.entity_batch.combined;
         let hand_quads = (frame.hand.len() / 4) as u32;
@@ -10414,6 +10436,21 @@ impl Renderer {
             [self.config.width, self.config.height],
             pack_reads_world || fg,
         );
+        if fg
+            && let Err(error) = self.frame_gen.prepare(
+                &self.device,
+                &self.entity_atlas,
+                &self.world_post,
+                &self.config,
+                self.world_post
+                    .size()
+                    .unwrap_or([self.config.width, self.config.height]),
+            )
+        {
+            log::error!("Frame generation disabled: {error}");
+            self.frame_gen.disable_interpolation_after_failure();
+            fg = false;
+        }
         let (world_view, world_depth) = match &scaled {
             Some((color, depth)) => (color, depth),
             None => (&view_target, &self.depth),
@@ -12218,10 +12255,10 @@ impl Renderer {
                 history_reset,
                 native.timing.as_mut(),
             );
-        } else if let (Some((_, generated)), Some((_, depth))) = (&fg_frames, &scaled) {
-            let world = self
-                .frame_gen
-                .world(&self.device, &self.world_post, &self.config);
+        } else if fg
+            && let (Some((_, generated)), Some((_, depth))) = (&fg_frames, &scaled)
+        {
+            let world = self.frame_gen.world();
             self.world_post
                 .finish(&self.queue, &mut encoder, &world, self.own_timing.as_mut());
             let camera = frame_gen::Camera {

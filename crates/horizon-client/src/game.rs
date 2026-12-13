@@ -8190,6 +8190,7 @@ impl Game<'_> {
         };
         self.finish_render_frame(elapsed);
         if rendered {
+            self.shader_pack_presented();
             // The submit thread may still hold the frame: a listener hears it after the
             // present, and with none the next frame keeps overlapping it.
             if mod_api::__private::listened(mod_api::HookId::FlipFrame)

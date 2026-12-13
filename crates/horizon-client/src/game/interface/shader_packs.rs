@@ -451,6 +451,13 @@ impl Game<'_> {
             let started = std::time::Instant::now();
             self.pack_ids = None;
             self.pack_making = None;
+            if dev_pack().is_none() && self.settings.horizon.shader_pack == name {
+                let pending = &mut self.settings.horizon.shader_pack_pending;
+                if pending.as_deref() != Some(name) {
+                    *pending = Some(name.to_owned());
+                    self.settings.save(&Self::options_path());
+                }
+            }
             // A pack is not the game's own code: one that makes the shader compiler (or our
             // translation of it) panic is turned off instead of crashing every world load (#3525).
             let loaded = horizon_client::crash::contain(|| {
@@ -796,8 +803,15 @@ impl Game<'_> {
             // a pack this can't fail).
             let _ = renderer.set_shader_pack(dimension, None, &[]);
         }
-        if self.settings.horizon.shader_pack == name {
+        let clear_pending = self.settings.horizon.shader_pack_pending.as_deref() == Some(name);
+        if clear_pending {
+            self.settings.horizon.shader_pack_pending = None;
+        }
+        let clear_pick = self.settings.horizon.shader_pack == name;
+        if clear_pick {
             self.settings.horizon.shader_pack.clear();
+        }
+        if clear_pending || clear_pick {
             self.settings.save(&Self::options_path());
         }
         self.system_message(Text::colored(
@@ -813,6 +827,7 @@ impl Game<'_> {
             return;
         }
         let name = std::mem::take(&mut self.settings.horizon.shader_pack);
+        self.settings.horizon.shader_pack_pending = None;
         log::error!("shader pack {name}: turned off after the graphics device was lost");
         self.pack_ids = None;
         self.pack_making = None;
@@ -821,6 +836,17 @@ impl Game<'_> {
             format!("Shader pack {name} was too heavy for this device and was turned off"),
             0xFF5555,
         ));
+    }
+
+    /// The selected pack made it through a world frame; a later crash should not disable it.
+    pub(super) fn shader_pack_presented(&mut self) {
+        if self.pack_ids.is_some()
+            && self.screen == super::Screen::Playing
+            && self.player.is_some()
+            && self.settings.horizon.shader_pack_pending.take().is_some()
+        {
+            self.settings.save(&Self::options_path());
+        }
     }
 
     /// Whether the game's vignette draws: the option, unless the loaded pack turns it off.

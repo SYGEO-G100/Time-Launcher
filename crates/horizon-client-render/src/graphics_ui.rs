@@ -997,7 +997,14 @@ impl H {
             H::ScreenshotQuality => {
                 labelled("Screenshot Quality", format!("{}x", g.screenshot_quality))
             }
-            H::FrameGeneration => labelled("Frame Generation", g.frame_generation.label()),
+            H::FrameGeneration => labelled(
+                "Frame Generation",
+                if crate::graphics::frame_generation_offer().reason().is_none() {
+                    g.frame_generation.label()
+                } else {
+                    FrameGeneration::Off.label()
+                },
+            ),
             H::Hdr => labelled("HDR", g.hdr.label()),
             H::HdrCalibrate => Text::literal(lang::get(match setup(s, out) {
                 Setup::Unknown | Setup::Guessed => "Calibrate...",
@@ -1232,6 +1239,9 @@ impl Item {
                 if !crate::graphics::translucent_batching_offered() =>
             {
                 Some("Your GPU or graphics API doesn't support it.")
+            }
+            Item::Horizon(H::FrameGeneration) => {
+                crate::graphics::frame_generation_offer().reason()
             }
             Item::Horizon(H::EntityCullingPrecheck)
                 if s.horizon.entity_culling != EntityCullingMode::Asynchronous =>
@@ -1520,6 +1530,7 @@ impl Screen for GraphicsScreen {
             self.output,
             g::translucent_batching_offered(),
             g::gpu_culling_offer(),
+            g::frame_generation_offer(),
             g::reduced_far_detail_suggested(),
         );
         shell::stamp_of(&(read(s), s.fullbright_held, offers))
@@ -2718,6 +2729,31 @@ mod tests {
         // Auto says what it does.
         s.horizon.gpu_culling = GpuCullingMode::Auto;
         assert!(description(item, &s, &NONE, "").starts_with("Auto: "));
+    }
+
+    #[test]
+    fn frame_generation_waits_for_a_supported_gpu() {
+        use crate::graphics::FrameGenerationOffer;
+        let item = Item::Horizon(H::FrameGeneration);
+        let mut s = Settings::default();
+        s.horizon.frame_generation = FrameGeneration::Fsr31;
+        for offer in [
+            FrameGenerationOffer::Unsupported,
+            FrameGenerationOffer::Software,
+            FrameGenerationOffer::Failed,
+        ] {
+            crate::graphics::offer_frame_generation(offer);
+            assert_eq!(item.blocked(&s, &NONE), offer.reason());
+            assert_eq!(item.label(&s, &NONE).plain(), "Frame Generation: Off");
+            item.cycle(&mut s, false, FB, &NONE);
+            assert_eq!(s.horizon.frame_generation, FrameGeneration::Fsr31);
+        }
+        crate::graphics::offer_frame_generation(FrameGenerationOffer::Offered);
+        assert_eq!(item.blocked(&s, &NONE), None);
+        item.cycle(&mut s, false, FB, &NONE);
+        assert_eq!(s.horizon.frame_generation, FrameGeneration::Off);
+        assert_eq!(s.horizon.preset, Preset::Custom);
+        crate::graphics::offer_frame_generation(FrameGenerationOffer::Unsupported);
     }
 
     #[test]

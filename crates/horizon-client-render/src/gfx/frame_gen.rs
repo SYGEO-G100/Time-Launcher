@@ -85,6 +85,85 @@ struct Gpu {
     reset: bool,
 }
 
+pub(super) fn offer(
+    adapter: &wgpu::Adapter,
+    device: &wgpu::Device,
+    config: &wgpu::SurfaceConfiguration,
+) -> crate::graphics::FrameGenerationOffer {
+    use crate::graphics::FrameGenerationOffer as Offer;
+    if adapter.get_info().device_type == wgpu::DeviceType::Cpu {
+        return Offer::Software;
+    }
+    let limits = device.limits();
+    if config.width > limits.max_texture_dimension_2d
+        || config.height > limits.max_texture_dimension_2d
+        || !config.usage.contains(wgpu::TextureUsages::COPY_DST)
+    {
+        return Offer::Unsupported;
+    }
+    let field_size = u64::from(config.width)
+        .saturating_mul(u64::from(config.height))
+        .saturating_mul(4);
+    if field_size > u64::from(limits.max_storage_buffer_binding_size)
+        || field_size > limits.max_buffer_size
+    {
+        return Offer::Unsupported;
+    }
+    let supports = |format, usages, filterable| {
+        let features = adapter.get_texture_format_features(format);
+        features.allowed_usages.contains(usages)
+            && (!filterable
+                || features
+                    .flags
+                    .contains(wgpu::TextureFormatFeatureFlags::FILTERABLE))
+    };
+    let target_usages = wgpu::TextureUsages::RENDER_ATTACHMENT
+        | wgpu::TextureUsages::TEXTURE_BINDING
+        | wgpu::TextureUsages::COPY_SRC
+        | wgpu::TextureUsages::COPY_DST;
+    let rgba16_usages = wgpu::TextureUsages::STORAGE_BINDING
+        | wgpu::TextureUsages::TEXTURE_BINDING
+        | wgpu::TextureUsages::COPY_SRC
+        | wgpu::TextureUsages::RENDER_ATTACHMENT;
+    let storage_usages = wgpu::TextureUsages::STORAGE_BINDING
+        | wgpu::TextureUsages::TEXTURE_BINDING
+        | wgpu::TextureUsages::COPY_SRC;
+    let linear = config.format.remove_srgb_suffix();
+    if supports(config.format, target_usages, true)
+        && supports(linear, wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC, true)
+        && supports(wgpu::TextureFormat::Rgba16Float, rgba16_usages, true)
+        && supports(
+            wgpu::TextureFormat::Depth32Float,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            false,
+        )
+        && supports(wgpu::TextureFormat::Rgba8Unorm, storage_usages, true)
+        && supports(wgpu::TextureFormat::R32Float, storage_usages, false)
+        && supports(wgpu::TextureFormat::Rg32Float, storage_usages, false)
+        && supports(wgpu::TextureFormat::Rg32Sint, storage_usages, false)
+    {
+        Offer::Offered
+    } else {
+        Offer::Unsupported
+    }
+}
+
+fn checked<T>(device: &wgpu::Device, create: impl FnOnce() -> T) -> Result<T, String> {
+    let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
+    let memory = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+    let value = crate::crash::contain(create);
+    let memory = pollster::block_on(memory.pop());
+    let internal = pollster::block_on(internal.pop());
+    let validation = pollster::block_on(validation.pop());
+    if let Some(error) = memory.or(internal).or(validation) {
+        return Err(error.to_string());
+    }
+    value
+}
+
 /// This frame's camera, for the interpolation.
 pub struct Camera {
     /// The world's projection this frame (with TAA's jitter) and without the jitter.
@@ -138,6 +217,117 @@ impl FrameGen {
         }
     }
 
+    pub fn disable_after_failure(&mut self) {
+        self.stop();
+        self.disable_interpolation_after_failure();
+    }
+
+    /// Stops interpolation but leaves the current presenter alive to show this frame normally.
+    pub fn disable_interpolation_after_failure(&mut self) {
+        self.gpu = None;
+        self.motion = None;
+        self.offscreen_generated = None;
+        self.paused = true;
+        self.previous = None;
+        self.hand.clear();
+        crate::graphics::offer_frame_generation(crate::graphics::FrameGenerationOffer::Failed);
+    }
+
+    /// Allocates every frame-generation resource before the swapchain presenter starts.
+    pub fn prepare(
+        &mut self,
+        device: &wgpu::Device,
+        atlas: &wgpu::TextureView,
+        post: &super::world_post::Post,
+        config: &wgpu::SurfaceConfiguration,
+        render_size: [u32; 2],
+    ) -> Result<(), String> {
+        let size = [config.width, config.height];
+        let limits = device.limits();
+        let field_size = u64::from(render_size[0])
+            .saturating_mul(u64::from(render_size[1]))
+            .saturating_mul(4);
+        if render_size
+            .into_iter()
+            .any(|dimension| dimension > limits.max_texture_dimension_2d)
+            || field_size > u64::from(limits.max_storage_buffer_binding_size)
+            || field_size > limits.max_buffer_size
+        {
+            return Err("the world's render size exceeds the frame-generation GPU limits".into());
+        }
+        let resize = self.gpu.as_ref().is_none_or(|gpu| gpu.size != size);
+        if resize && self.gpu.is_some() {
+            self.stop();
+            self.gpu = None;
+            self.motion = None;
+        }
+        let resize = self.gpu.as_ref().is_none_or(|gpu| gpu.size != size);
+        let make_motion = self.motion.is_none();
+        let linear_format = config.format.remove_srgb_suffix();
+        let prepare_interpolation = self.gpu.as_ref().is_none_or(|gpu| {
+            gpu.interpolation
+                .needs_prepare(linear_format, render_size)
+        });
+        let resize_motion = self
+            .motion
+            .as_ref()
+            .is_none_or(|motion| motion.needs_target(render_size));
+        if !resize && !make_motion && !resize_motion && !prepare_interpolation {
+            return Ok(());
+        }
+        let (gpu, motion) = checked(device, || {
+            let gpu = resize.then(|| {
+                let world = device
+                    .create_texture(&wgpu::TextureDescriptor {
+                        label: Some("Frame generation world"),
+                        size: wgpu::Extent3d {
+                            width: size[0],
+                            height: size[1],
+                            depth_or_array_layers: 1,
+                        },
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format: config.format.remove_srgb_suffix(),
+                        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                            | wgpu::TextureUsages::TEXTURE_BINDING
+                            | wgpu::TextureUsages::COPY_SRC,
+                        view_formats: &[],
+                    })
+                    .create_view(&Default::default());
+                let mut interpolation = interpolation::Interpolation::new(device, size);
+                interpolation.prepare(device, linear_format, render_size);
+                Gpu {
+                    size,
+                    flow: optical_flow::OpticalFlow::new(device, size),
+                    world_group: post.bind(device, &world),
+                    output_group: post.bind(device, interpolation.output()),
+                    interpolation,
+                    world,
+                    reset: true,
+                }
+            });
+            if let Some(gpu) = gpu.as_mut().or(self.gpu.as_mut()) {
+                gpu.interpolation
+                    .prepare(device, linear_format, render_size);
+                gpu.reset |= prepare_interpolation;
+            }
+            let mut motion =
+                make_motion.then(|| motion::ObjectMotion::new(device, atlas.clone()));
+            if let Some(motion) = motion.as_mut().or(self.motion.as_mut()) {
+                motion.prepare_target(device, render_size);
+            }
+            (gpu, motion)
+        })?;
+        if let Some(gpu) = gpu {
+            self.gpu = Some(gpu);
+        }
+        if let Some(motion) = motion {
+            self.motion = Some(motion);
+        }
+        Ok(())
+    }
+
     /// The hand for the made frame, appended to `out`: each vertex halfway between where
     /// it was on screen last frame and where it is now (the hand swings and bobs on its
     /// own, so the world's interpolation can't move it), in this frame's space
@@ -179,14 +369,16 @@ impl FrameGen {
     pub fn track_entities(
         &mut self,
         device: &wgpu::Device,
-        atlas: &wgpu::TextureView,
         entities: &[crate::mesher::Vertex],
         spans: &[(u32, u64)],
         camera: DVec3,
-    ) {
-        self.motion
-            .get_or_insert_with(|| motion::ObjectMotion::new(device, atlas.clone()))
-            .track(entities, spans, camera);
+    ) -> Result<(), String> {
+        checked(device, || {
+            let motion = self.motion.as_mut().expect("prepare ran before tracking");
+            motion.track(entities, spans, camera);
+            motion.prepare_vertices(device);
+        })?;
+        Ok(())
     }
 
     /// This frame's unjittered clip space to the last frame's, from their `view_proj`s
@@ -211,23 +403,43 @@ impl FrameGen {
         config: &wgpu::SurfaceConfiguration,
     ) -> Option<(wgpu::Texture, wgpu::Texture)> {
         let Some(surface) = surface else {
-            let real = offscreen.cloned().unwrap_or_else(|| frame(device, config));
-            if self
-                .offscreen_generated
-                .as_ref()
-                .is_none_or(|t| t.size() != real.size())
-            {
-                self.offscreen_generated = Some(frame(device, config));
-            }
-            let generated = self.offscreen_generated.clone().expect("made above");
-            return Some((real, generated));
+            let result = checked(device, || {
+                let real = offscreen.cloned().unwrap_or_else(|| frame(device, config));
+                if self
+                    .offscreen_generated
+                    .as_ref()
+                    .is_none_or(|t| t.size() != real.size())
+                {
+                    self.offscreen_generated = Some(frame(device, config));
+                }
+                (real, self.offscreen_generated.clone().expect("made above"))
+            });
+            return match result {
+                Ok(frames) => Some(frames),
+                Err(error) => {
+                    log::error!("Frame generation disabled: {error}");
+                    self.disable_after_failure();
+                    None
+                }
+            };
         };
         if self.presenter.as_ref().is_some_and(|p| p.config != *config) {
             self.presenter = None;
         }
-        let presenter = self.presenter.get_or_insert_with(|| {
-            Presenter::start(device, queue, surface.clone(), window.clone(), config)
-        });
+        if self.presenter.is_none() {
+            let started = checked(device, || {
+                Presenter::start(device, queue, surface.clone(), window.clone(), config)
+            });
+            match started {
+                Ok(Ok(presenter)) => self.presenter = Some(presenter),
+                Ok(Err(error)) | Err(error) => {
+                    log::error!("Frame generation disabled: {error}");
+                    self.disable_after_failure();
+                    return None;
+                }
+            }
+        }
+        let presenter = self.presenter.as_ref().expect("started above");
         // A closed channel: the thread died.
         let pair = if presenter.failed() {
             None
@@ -235,52 +447,15 @@ impl FrameGen {
             presenter.free.recv().ok().zip(presenter.free.recv().ok())
         };
         if pair.is_none() {
-            self.stop();
-            self.paused = true;
+            log::error!("Frame generation disabled: its presentation thread stopped");
+            self.disable_after_failure();
         }
         pair
     }
 
     /// The world's target at the screen's size this frame, where `Post::finish` draws.
-    pub fn world(
-        &mut self,
-        device: &wgpu::Device,
-        post: &super::world_post::Post,
-        config: &wgpu::SurfaceConfiguration,
-    ) -> wgpu::TextureView {
-        let size = [config.width, config.height];
-        if self.gpu.as_ref().is_none_or(|g| g.size != size) {
-            let world = device
-                .create_texture(&wgpu::TextureDescriptor {
-                    label: Some("Frame generation world"),
-                    size: wgpu::Extent3d {
-                        width: size[0],
-                        height: size[1],
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: config.format.remove_srgb_suffix(),
-                    // COPY_SRC: the interpolation keeps it as the previous frame.
-                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                        | wgpu::TextureUsages::TEXTURE_BINDING
-                        | wgpu::TextureUsages::COPY_SRC,
-                    view_formats: &[],
-                })
-                .create_view(&Default::default());
-            let interpolation = interpolation::Interpolation::new(device, size);
-            self.gpu = Some(Gpu {
-                size,
-                flow: optical_flow::OpticalFlow::new(device, size),
-                world_group: post.bind(device, &world),
-                output_group: post.bind(device, interpolation.output()),
-                interpolation,
-                world,
-                reset: true,
-            });
-        }
-        self.gpu.as_ref().expect("made above").world.clone()
+    pub fn world(&self) -> wgpu::TextureView {
+        self.gpu.as_ref().expect("prepare ran this frame").world.clone()
     }
 
     /// Copy the world (`world`) onto `screen` for the real frame, and draw the made
@@ -310,7 +485,6 @@ impl FrameGen {
                 queue,
                 encoder,
                 &camera.depth,
-                camera.render_size,
                 camera.jittered,
                 camera.view_proj,
                 reproject * camera.view_proj,
@@ -440,12 +614,14 @@ impl Presenter {
         surface: Arc<wgpu::Surface<'static>>,
         window: Arc<winit::window::Window>,
         config: &wgpu::SurfaceConfiguration,
-    ) -> Self {
+    ) -> Result<Self, String> {
         // One pair waiting at most: the renderer then waits as for a swapchain image.
         let (send, receive) = mpsc::sync_channel::<Pair>(1);
         let (give, free) = mpsc::channel();
-        for _ in 0..FRAMES {
-            let _ = give.send(frame(device, config));
+        let frames: Vec<_> = (0..FRAMES).map(|_| frame(device, config)).collect();
+        for texture in frames {
+            give.send(texture)
+                .map_err(|_| "frame presenter stopped before startup".to_owned())?;
         }
         let (device, queue) = (device.clone(), queue.clone());
         let vsync = config.present_mode == wgpu::PresentMode::Fifo;
@@ -503,14 +679,14 @@ impl Presenter {
                     }
                 }
             })
-            .expect("spawn the frame generation present thread");
-        Self {
+            .map_err(|error| error.to_string())?;
+        Ok(Self {
             config: config.clone(),
             send: Some(send),
             free,
             failed,
             thread: Some(thread),
-        }
+        })
     }
 
     /// The surface failed it or the thread died (a panic).

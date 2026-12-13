@@ -161,14 +161,6 @@ pub fn rate_url(id: &str) -> String {
 /// (a file or an `https://` address, for a test registry), else [`RATINGS_URL`]; a local test
 /// registry has none unless given. After a failure the browser shows downloads only.
 fn refresh_ratings() {
-    if RATINGS
-        .lock()
-        .unwrap()
-        .as_ref()
-        .is_some_and(|(at, _)| at.elapsed() < FRESH)
-    {
-        return;
-    }
     let given = std::env::var("HORIZON_MOD_RATINGS")
         .ok()
         .filter(|v| !v.is_empty());
@@ -176,21 +168,45 @@ fn refresh_ratings() {
         return;
     }
     let at = given.unwrap_or_else(|| RATINGS_URL.to_owned());
-    let text = if at.starts_with("https://") {
-        download::agent(&at).get(&at).call().ok().and_then(|r| {
-            use std::io::Read;
-            let mut text = String::new();
-            r.into_reader()
-                .take(MAX_INDEX)
-                .read_to_string(&mut text)
-                .ok()
-                .map(|_| text)
+    let previous;
+    {
+        let mut ratings = RATINGS.lock().unwrap();
+        if ratings
+            .as_ref()
+            .is_some_and(|(fetched_at, _)| fetched_at.elapsed() < FRESH)
+        {
+            return;
+        }
+        previous = ratings.clone();
+        *ratings = Some((
+            Instant::now(),
+            previous.as_ref().and_then(|(_, cached)| cached.clone()),
+        ));
+    }
+
+    if let Err(e) = std::thread::Builder::new()
+        .name("Horizon mod ratings".into())
+        .spawn(move || {
+            let text = if at.starts_with("https://") {
+                download::agent(&at).get(&at).call().ok().and_then(|r| {
+                    use std::io::Read;
+                    let mut text = String::new();
+                    r.into_reader()
+                        .take(MAX_INDEX)
+                        .read_to_string(&mut text)
+                        .ok()
+                        .map(|_| text)
+                })
+            } else {
+                fs::read_to_string(&at).ok()
+            };
+            let fetched = text.map(|t| Arc::new(parse_ratings(&t)));
+            *RATINGS.lock().unwrap() = Some((Instant::now(), fetched));
         })
-    } else {
-        fs::read_to_string(&at).ok()
-    };
-    let fetched = text.map(|t| Arc::new(parse_ratings(&t)));
-    *RATINGS.lock().unwrap() = Some((Instant::now(), fetched));
+    {
+        *RATINGS.lock().unwrap() = previous;
+        eprintln!("Cannot start Horizon mod ratings refresh: {e}");
+    }
 }
 
 /// `{"projects": {"<id>": {"average", "count"}}}`, keeping only well-formed entries.
