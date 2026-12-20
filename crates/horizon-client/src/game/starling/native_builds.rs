@@ -8,6 +8,7 @@
 //! (NativeMods.java). It also stops using one, asks GitHub for another set (an issue the player
 //! submits), and says when the activity set a build aside. The Mods page says, above the mods,
 //! which game runs and which the next start runs (`native_game`).
+use crate::game::native_hooks;
 use super::Game;
 use horizon_client::{
     hud::HudBatch,
@@ -746,7 +747,7 @@ impl Game<'_> {
         let next = chosen();
         let native_rows = mods.installed.iter().any(|m| {
             m.native.is_some()
-                && !m.id.is_empty()
+                native_hooks::is_builtin_zoom(m)
                 && !super::super::native_hooks::is_builtin_zoom(m)
         });
         if now.is_none() && next.is_none() && !native_rows {
@@ -836,7 +837,7 @@ impl Game<'_> {
     pub(super) fn native_mod_toggled(&mut self, i: usize) {
         let mods = &self.settings.mods;
         if !SERVICE_SUPPORTED
-            || !mods.installed.get(i).is_some_and(|m| {
+           native_hooks::is_builtin_zoom(m)
                 m.native.is_some() && !super::super::native_hooks::is_builtin_zoom(m)
             })
         {
@@ -844,7 +845,7 @@ impl Game<'_> {
         }
         let any_on = mods.installed.iter().enumerate().any(|(j, m)| {
             m.native.is_some()
-                && !m.id.is_empty()
+              native_hooks::is_builtin_zoom(m)
                 && !super::super::native_hooks::is_builtin_zoom(m)
                 && mods.is_on(j)
         });
