@@ -744,10 +744,11 @@ impl Game<'_> {
         let mods = &self.settings.mods;
         let now = running();
         let next = chosen();
-        let native_rows = mods
-            .installed
-            .iter()
-            .any(|m| m.native.is_some() && !m.id.is_empty());
+        let native_rows = mods.installed.iter().any(|m| {
+            m.native.is_some()
+                && !m.id.is_empty()
+                && !super::super::native_hooks::is_builtin_zoom(m)
+        });
         if now.is_none() && next.is_none() && !native_rows {
             return None;
         }
@@ -834,14 +835,19 @@ impl Game<'_> {
     /// build. Another set waits for a Compile, which the page offers.
     pub(super) fn native_mod_toggled(&mut self, i: usize) {
         let mods = &self.settings.mods;
-        if !SERVICE_SUPPORTED || !mods.installed.get(i).is_some_and(|m| m.native.is_some()) {
+        if !SERVICE_SUPPORTED
+            || !mods.installed.get(i).is_some_and(|m| {
+                m.native.is_some() && !super::super::native_hooks::is_builtin_zoom(m)
+            })
+        {
             return;
         }
-        let any_on = mods
-            .installed
-            .iter()
-            .enumerate()
-            .any(|(j, m)| m.native.is_some() && !m.id.is_empty() && mods.is_on(j));
+        let any_on = mods.installed.iter().enumerate().any(|(j, m)| {
+            m.native.is_some()
+                && !m.id.is_empty()
+                && !super::super::native_hooks::is_builtin_zoom(m)
+                && mods.is_on(j)
+        });
         if !any_on {
             let _ = std::fs::remove_file(dir().join("current"));
             let _ = std::fs::remove_file(dir().join("starts"));

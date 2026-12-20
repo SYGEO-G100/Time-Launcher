@@ -144,24 +144,18 @@ impl OptionsUi {
                     ("options.accessibility", Some(Page::Accessibility)),
                     // Vanilla's Telemetry Data and Credits slots: Horizon's
                     // settings and its mods, as a mod adds its button here.
-                    // Credits & Attribution (WinScreen's credits) follows them.
                     ("horizon.pages.open.horizon_settings", Some(Page::Horizon)),
                     // Starling's Mods page (`open_at`).
                     ("horizon.pages.open.mods", Some(Page::NativeGame)),
-                    ("options.credits_and_attribution", Some(Page::Credits)),
                 ];
-                // horizon-extras: without it, vanilla's last row instead of Horizon Settings and
-                // Mods: Telemetry Data (greyed: nothing is sent) and Credits & Attribution.
+                // horizon-extras: without it, vanilla's Telemetry Data and Credits slots.
                 let plain;
                 let entries: &[_] = if horizon_extras() {
                     &entries
                 } else {
                     plain = [
-                        &entries[..entries.len() - 3],
-                        &[
-                            ("options.telemetry", None),
-                            ("options.credits_and_attribution", Some(Page::Credits)),
-                        ],
+                        &entries[..entries.len() - 2],
+                        &[("options.telemetry", None)],
                     ]
                     .concat();
                     &plain

@@ -9977,13 +9977,11 @@ mod tests {
                 })
                 .collect()
         };
-        // Vanilla's Options buttons, Horizon's two in the Telemetry and Credits slots (Mods is
-        // Starling's Mods page), then Credits & Attribution (WinScreen's credits).
+        // Horizon uses the Telemetry and Credits slots for Settings and Mods, with no Credits
+        // shortcut on Options.
         let main = pushes(&mut ui);
-        assert_eq!(
-            &main[main.len() - 3..],
-            [Page::Horizon, Page::NativeGame, Page::Credits]
-        );
+        assert_eq!(&main[main.len() - 2..], [Page::Horizon, Page::NativeGame]);
+        assert!(!main.contains(&Page::Credits));
         // Video Settings... is the graphics screen, as Sodium's.
         assert!(main.contains(&Page::Graphics) && !main.contains(&Page::Video));
         ui.push(Page::Horizon);

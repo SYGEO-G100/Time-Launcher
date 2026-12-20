@@ -1,5 +1,7 @@
 #[path = "shared/book_screen.rs"]
 mod book_screen;
+#[path = "shared/builtin_zoom.rs"]
+mod builtin_zoom;
 #[path = "shared/item_fallthrough.rs"]
 mod item_fallthrough;
 #[path = "shared/loot.rs"]
@@ -9,6 +11,11 @@ use super::screen_build::ObservedScreen;
 use crate::game::api_values::{TryIntoApi, TryIntoEngine};
 use horizon_client::containers::ModBlockEntity as EngineBlockEntity;
 use screen_chars::chars_to_type;
+
+#[cfg(target_os = "android")]
+pub(in crate::game) fn is_builtin_zoom(row: &Installed) -> bool {
+    builtin_zoom::is_builtin(row)
+}
 
 struct ContentsChangedGuard<'a, 'game> {
     game: &'a mut Game<'game>,
@@ -3257,6 +3264,7 @@ impl Game<'_> {
         }
         // Starling: and the mods made for the old hooks (native_compat.rs).
         self.list_old_native_mods();
+        builtin_zoom::list(self);
     }
     /// The settings mod `mod_id` registered, with their kept values, as its page shows them.
     fn native_page_settings(&self, mod_id: &str) -> Vec<NativeSetting> {
@@ -3302,6 +3310,9 @@ impl Game<'_> {
         if self.old_native_setting_event(i, j) {
             return;
         }
+        if self.builtin_zoom_setting_event(i, j) {
+            return;
+        }
         let Some(row) = self.settings.mods.installed.get(i) else {
             return;
         };
@@ -3327,6 +3338,9 @@ impl Game<'_> {
     pub(super) fn native_settings_refresh(&mut self, i: usize) {
         // Starling: the buttons of a mod made for the old hooks (native_compat.rs).
         if self.old_native_settings_refresh(i) {
+            return;
+        }
+        if self.builtin_zoom_settings_refresh(i) {
             return;
         }
         let Some(id) = self.settings.mods.installed.get(i).map(|m| m.id.clone()) else {
@@ -3355,6 +3369,9 @@ impl Game<'_> {
         }
         let mut zoom = None;
         self.native_zoom(&mut zoom);
+        if zoom.is_none() {
+            zoom = self.builtin_zoom_now();
+        }
         // As the WebAssembly runtime clamped a mod's zoom.
         let z = zoom?;
         let factor = finite(z.factor, 1.0, 10.0);
