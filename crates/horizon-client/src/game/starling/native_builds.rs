@@ -747,8 +747,7 @@ impl Game<'_> {
         let next = chosen();
         let native_rows = mods.installed.iter().any(|m| {
             m.native.is_some()
-                native_hooks::is_builtin_zoom(m)
-                && !super::super::native_hooks::is_builtin_zoom(m)
+                && !native_hooks::is_builtin_zoom(m)
         });
         if now.is_none() && next.is_none() && !native_rows {
             return None;
@@ -837,16 +836,15 @@ impl Game<'_> {
     pub(super) fn native_mod_toggled(&mut self, i: usize) {
         let mods = &self.settings.mods;
         if !SERVICE_SUPPORTED
-           native_hooks::is_builtin_zoom(m)
-                m.native.is_some() && !super::super::native_hooks::is_builtin_zoom(m)
+            || !mods.installed.get(i).is_some_and(|m| {
+                m.native.is_some() && !native_hooks::is_builtin_zoom(m)
             })
         {
             return;
         }
         let any_on = mods.installed.iter().enumerate().any(|(j, m)| {
             m.native.is_some()
-              native_hooks::is_builtin_zoom(m)
-                && !super::super::native_hooks::is_builtin_zoom(m)
+                && !native_hooks::is_builtin_zoom(m)
                 && mods.is_on(j)
         });
         if !any_on {
